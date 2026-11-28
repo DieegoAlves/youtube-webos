@@ -11,5 +11,10 @@ export function stepSpeed() {
   showNotification('Playback speed needs webOS 23 or newer');
 }
 
+/** The fixed-speed shortcuts: says the TV cannot. */
+export function setSpeedTo() {
+  showNotification('Playback speed needs webOS 23 or newer');
+}
+
 /** The Playback Speed 1x shortcut: nothing to reset. */
 export function resetSpeed() {}

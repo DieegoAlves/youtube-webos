@@ -62,6 +62,11 @@ const ACTION_LABELS = [
   'Playback Speed +',
   'Playback Speed -',
   'Playback Speed 1x',
+  'Playback Speed 1.25x (toggle)',
+  'Playback Speed 1.5x (toggle)',
+  'Playback Speed 1.75x (toggle)',
+  'Playback Speed 2x (toggle)',
+  'Like Video',
   'Open/Close Settings'
 ];
 

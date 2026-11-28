@@ -70,7 +70,11 @@ function load(config) {
   const settings = Object.assign({ enablePlaybackSpeed: true, forceHighResVideo: false }, config);
   const { sandbox, get } = loadSources(
     [
-      VENDOR('containers.js'),
+      VENDOR('timemap.js'),
+      VENDOR('element-shim.js'),
+      VENDOR('isobmff.js'),
+      VENDOR('webm.js'),
+      VENDOR('audio-codecs.js'),
       VENDOR('mse-hook.js'),
       VENDOR('wsola.js'),
       VENDOR('audio-engine.js'),

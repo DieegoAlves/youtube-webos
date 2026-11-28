@@ -5,7 +5,8 @@
 // WebCodecs and Web Audio, time-stretched with the pitch kept. 0.25x to 2x.
 //
 // Picked in YouTube's own Settings > Speed menu (native-menu.js) or with the
-// Playback Speed +, - and 1x shortcuts. Nothing is installed until the setting
+// Playback Speed +, -, 1x and fixed-speed shortcuts. With Instant speed change
+// on (the default), a change applies in place, without reloading the video. Nothing is installed until the setting
 // is on; turned off, the speed goes back to 1x at once and everything installed
 // stands aside. The legacy build has playback-speed-absent.js in its place.
 import { configRead, configAddChangeListener } from '../../core/config.js';
@@ -58,13 +59,17 @@ function install() {
     isOn,
     isSupported: () => playbackSpeedSupported
   });
-  installMseHook(window, {
+  const mseHook = installMseHook(window, {
     getSpeed: controller.getSpeed,
     createAudioSink: controller.createAudioSink,
     onRateRequest: () => {},
     onError: controller.onError,
-    onNativeAudio: controller.releaseAudioSink
+    onNativeAudio: controller.releaseAudioSink,
+    useLive: controller.useLive
   });
+  controller.setLiveSwitch(mseHook.switchSpeed);
+  // Diagnostics on the TV: where the last live change stands.
+  window.ytafSpeedHook = mseHook;
   enableNativeSpeedMenu(isOn);
   hookRateAssignments(controller);
   setParsedObjectStep((data) => {
@@ -106,11 +111,31 @@ export function stepSpeed(direction) {
   controller.step(direction);
 }
 
+/**
+ * Straight to `speed` (one of SUPPORTED_SPEEDS): the fixed-speed shortcuts.
+ * Pressed again at that speed, back to 1x, so one key turns it on and off.
+ */
+export function setSpeedTo(speed) {
+  if (!playbackSpeedSupported) {
+    showNotification('Playback speed needs webOS 23 or newer');
+    return;
+  }
+  if (!isOn()) {
+    showNotification('Turn on Playback Speed in the settings first (UI Tweaks)');
+    return;
+  }
+  install();
+  controller.setSpeed(controller.getSpeed() === speed ? 1 : speed);
+}
+
 /** Back to 1x: the Playback Speed 1x shortcut. */
 export function resetSpeed() {
   if (controller) controller.reset();
 }
 
+configAddChangeListener('speedAudioOffsetMs', () => {
+  if (controller) controller.resyncAudio();
+});
 configAddChangeListener('enablePlaybackSpeed', (evt) => {
   if (evt.detail.newValue) install();
   else if (controller) controller.stop();

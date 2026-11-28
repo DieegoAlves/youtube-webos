@@ -193,7 +193,7 @@ Applies the YouTube Logo setting, and follows it.
 
 > What the legacy build (webOS 3 to 6) has in place of features/playback-speed (webpack.config.js): the speed engine needs WebCodecs, which none of those TVs have, so the shortcuts only say so and the panel shows no row.
 
-15 lines · imports [ui/toast/index.js](ui-toast.md#mod-index-js)
+20 lines · imports [ui/toast/index.js](ui-toast.md#mod-index-js)
 
 <a id="fn-playback-speed-absent-js-stepspeed"></a>
 **`stepSpeed()`** · function, exported · L10–12
@@ -202,8 +202,15 @@ The Playback Speed + and - shortcuts: says the TV cannot.
 
 - **Calls:** [ui/toast/index.js › showNotification](ui-toast.md#fn-index-js-shownotification)
 
+<a id="fn-playback-speed-absent-js-setspeedto"></a>
+**`setSpeedTo()`** · function, exported · L15–17
+
+The fixed-speed shortcuts: says the TV cannot.
+
+- **Calls:** [ui/toast/index.js › showNotification](ui-toast.md#fn-index-js-shownotification)
+
 <a id="fn-playback-speed-absent-js-resetspeed"></a>
-**`resetSpeed()`** · function, exported · L15–15
+**`resetSpeed()`** · function, exported · L20–20
 
 The Playback Speed 1x shortcut: nothing to reset.
 

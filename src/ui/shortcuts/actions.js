@@ -8,11 +8,11 @@ import { isWatchPage, isShortsPage } from '../../core/page-state.js';
 import { showOptionsPanel, isOptionsPanelVisible } from '../panel/panel.js';
 import { skipChapter, performBurstSeek } from './seek.js';
 import { playPause, toggleSubtitles } from './playback.js';
-import { toggleComments, toggleDescription, saveToPlaylist } from './panels.js';
+import { toggleComments, toggleDescription, saveToPlaylist, likeVideo } from './panels.js';
 import { refreshPage } from './page.js';
 import { toggleOledOverlay, isOledOverlayActive } from './oled.js';
 import { getSponsorBlock } from '../../features/sponsorblock/bootstrap.js';
-import { stepSpeed, resetSpeed } from '../../features/playback-speed/index.js';
+import { stepSpeed, resetSpeed, setSpeedTo } from '../../features/playback-speed/index.js';
 
 /** Runs `fn` with the live SponsorBlock handler, or says there is none. */
 function withSponsorBlock(fn) {
@@ -77,5 +77,11 @@ export const ACTIONS = {
   // Playback speed (features/playback-speed; the legacy build says it cannot).
   speed_up: { run: () => stepSpeed(1) },
   speed_down: { run: () => stepSpeed(-1) },
-  speed_reset: { run: resetSpeed }
+  speed_reset: { run: resetSpeed },
+  // Fixed speeds: pressed again at that speed, back to 1x.
+  speed_1_25: { run: () => setSpeedTo(1.25) },
+  speed_1_5: { run: () => setSpeedTo(1.5) },
+  speed_1_75: { run: () => setSpeedTo(1.75) },
+  speed_2: { run: () => setSpeedTo(2) },
+  like_video: { run: likeVideo }
 };

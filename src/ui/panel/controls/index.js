@@ -13,5 +13,6 @@ export {
   createSegmentControl,
   createShortcutControl,
   createPreviewControl,
-  createOpacityControl
+  createOpacityControl,
+  createNumberControl
 } from './cycle-row.js';

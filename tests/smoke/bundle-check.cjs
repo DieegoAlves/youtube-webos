@@ -26,10 +26,12 @@ const flavour = process.argv[3] || 'legacy';
 // another function (see the check below).
 // The webOS 22+ budget went from 175 to 255 KiB with 0.8.5 b2: the playback
 // speed engine (~45 KiB, src/vendor/playback-speed) and DeArrow's title
-// formatter (~33 KiB, src/vendor/dearrow) are in that build only.
+// formatter (~33 KiB, src/vendor/dearrow) are in that build only. It went to
+// 262 KiB with the in-place speed change (webosbrew/youtube-webos#506's live
+// switch in the engine, ~6 KiB).
 const FLAVOURS = {
   legacy: { ecmaVersion: 5, budget: 240 * 1024, iifeLimit: 40 },
-  modern: { ecmaVersion: 2022, budget: 255 * 1024, iifeLimit: 20 }
+  modern: { ecmaVersion: 2022, budget: 262 * 1024, iifeLimit: 20 }
 };
 
 const report = createReport();

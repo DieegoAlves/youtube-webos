@@ -236,3 +236,26 @@ export function createOpacityControl(key) {
   sync();
   return container;
 }
+
+/**
+ * A number setting changed in steps of `step` within [min, max], shown with
+ * `unit` (the audio offset of the playback speed, in ms).
+ */
+export function createNumberControl(key, { step, min, max, unit = '' }) {
+  /** Adds `delta` to the stored value, kept within min-max. */
+  const changeValue = (delta) => {
+    const current = Number(configRead(key)) || 0;
+    configWrite(key, Math.min(max, Math.max(min, current + delta)));
+  };
+
+  const { container, updateDisplay } = createControlRow(
+    configGetDesc(key),
+    () => `${configRead(key)}${unit}`,
+    () => changeValue(-step),
+    () => changeValue(step)
+  );
+
+  configAddChangeListener(key, updateDisplay);
+  updateDisplay();
+  return container;
+}

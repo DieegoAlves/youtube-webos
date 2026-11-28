@@ -5,7 +5,7 @@
 // through the player's setPlaybackRate, which is wrapped wherever YouTube
 // creates it. Everything here follows `isOn()`: with the feature off, YouTube
 // sees what it would have seen.
-import { isSupportedSpeed } from '../../vendor/playback-speed/mse-hook.js';
+import { isSupportedSpeed } from '../../vendor/playback-speed/timemap.js';
 
 const SPEED_BUTTON_TYPE = 'TRANSPORT_CONTROLS_BUTTON_TYPE_SPEED_BUTTON';
 const SPEED_OVERLAY_TYPE = 'CLIENT_OVERLAY_TYPE_VIDEO_PLAYBACK_SPEED';

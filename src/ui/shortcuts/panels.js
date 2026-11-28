@@ -112,3 +112,22 @@ export function saveToPlaylist() {
     isOpen: () => !!document.querySelector(SELECTORS.OVERLAY_PANEL)
   });
 }
+
+/**
+ * Likes the video playing, or takes the like back, as its thumbs-up under the
+ * player would; says which, or that there is no button to press.
+ */
+export function likeVideo() {
+  const target = firstMatch(SELECTORS.LIKE_BUTTONS);
+  const button = target ? target.closest(SELECTORS.BUTTON_SHELLS) || target : null;
+  if (!button) {
+    showNotification('Like Unavailable');
+    return;
+  }
+  const wasLiked = isPressed(button);
+  if (!triggerInternal(button, 'Like')) {
+    showNotification('Like Unavailable');
+    return;
+  }
+  showNotification(wasLiked ? 'Like removed' : 'Liked');
+}

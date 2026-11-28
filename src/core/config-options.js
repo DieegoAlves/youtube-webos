@@ -124,6 +124,11 @@ export const shortcutActions = {
   speed_up: 'Playback Speed +',
   speed_down: 'Playback Speed -',
   speed_reset: 'Playback Speed 1x',
+  speed_1_25: 'Playback Speed 1.25x (toggle)',
+  speed_1_5: 'Playback Speed 1.5x (toggle)',
+  speed_1_75: 'Playback Speed 1.75x (toggle)',
+  speed_2: 'Playback Speed 2x (toggle)',
+  like_video: 'Like Video',
   config_menu: 'Open/Close Settings'
 };
 
@@ -192,6 +197,8 @@ export const configOptions = new Map([
     { default: true, desc: 'Show the DeArrow logo on crowdsourced titles/thumbnails' }
   ],
   ['enablePlaybackSpeed', { default: false, desc: 'Playback Speed (experimental)' }],
+  ['instantSpeedChange', { default: true, desc: 'Instant speed change (no reload)' }],
+  ['speedAudioOffsetMs', { default: -230, desc: 'Audio sync at any speed' }],
   ['upgradeThumbnails', { default: false, desc: 'Max Thumbnail Quality' }],
   ['thumbnailQualityMode', { default: 'safe', desc: 'Thumbnail Strategy' }],
   ['removeGlobalShorts', { default: false, desc: 'Remove Shorts (Global)' }],

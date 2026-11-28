@@ -90,6 +90,16 @@ export const SELECTORS = {
     'ytlr-button-renderer[idomkey="1"] yt-button-container'
   ],
   SAVE_BUTTONS: ['yt-button-container[aria-label="Save"]', 'yt-icon.p9sZp'],
+  // The thumbs-up under the video: the first button of the like/dislike pair.
+  // Seen on webOS 26 (2026-11): renderer > yt-focus-container > yt-icon-button
+  // (like, then dislike) > yt-button-container with aria-pressed and onSelect.
+  LIKE_BUTTONS: [
+    'ytlr-like-button-renderer yt-icon-button:first-of-type yt-button-container',
+    'ytlr-like-button-renderer yt-button-container',
+    'ytlr-redux-connect-ytlr-like-button-renderer ytlr-like-button-renderer ytlr-button',
+    'ytlr-redux-connect-ytlr-like-button-renderer ytlr-button',
+    'ytlr-like-button-renderer ytlr-button'
+  ],
   // The text element of the "Description" button, and the button through it.
   DESCRIPTION_LABEL: 'yt-formatted-string.XGffTd.OqGroe',
   DESCRIPTION_BUTTON_FALLBACK: 'ytlr-button-renderer yt-formatted-string.XGffTd.OqGroe',

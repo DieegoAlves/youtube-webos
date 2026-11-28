@@ -26,6 +26,7 @@ import {
   createShortcutControl,
   createPreviewControl,
   createOpacityControl,
+  createNumberControl,
   createThemeControl
 } from './controls/index.js';
 import './pages.css';
@@ -240,7 +241,13 @@ export function buildUITweaksPage() {
         createConfigCheckbox('enablePlaybackSpeed'),
         helpLine(
           'Pick a speed in the player Settings > Speed menu, or map Playback Speed +/- on the Shortcuts page. Restart the app after turning it on.'
-        )
+        ),
+        createConfigCheckbox('instantSpeedChange'),
+        helpLine(
+          'Changes the speed without reloading the video (it starts a moment later). The sound then always plays through the speed engine, 1x included. Takes effect from the next video.'
+        ),
+        createNumberControl('speedAudioOffsetMs', { step: 10, min: -600, max: 400, unit: ' ms' }),
+        helpLine('Moves the sound earlier (negative) or later while the speed engine plays it.')
       ])
     );
   }

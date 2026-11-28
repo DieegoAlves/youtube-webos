@@ -21,7 +21,7 @@
   },
   {
    "path": "core/config-options.js",
-   "lines": 283,
+   "lines": 290,
    "header": "Every setting the app knows about, with its default and the label the options panel shows, plus the value tables the cycle controls choose from. An option's `upgrade(stored)` turns a value an older build stored into this build's (core/config.js applies it when the settings load).",
    "imports": [
     {
@@ -547,7 +547,7 @@
   },
   {
    "path": "core/selectors.js",
-   "lines": 98,
+   "lines": 108,
    "header": "Class names, ids and tag names YouTube's leanback app puts on the page. Everything that has to recognise a page, the player or a control goes through this one table, so a YouTube markup change is fixed here and nowhere else. Six-letter tokens are YouTube's obfuscated class names and change the most; the comment says what each was observed to be. The app's own ids and classes (ytaf-*, ryd-*) stay with the feature that creates them, and Return YouTube Dislike keeps its panel-internal selectors in its own table.\n\nRead an entry as SELECTORS.NAME, pass it on, iterate it or put it in a template string, but do not call a method on it directly (SELECTORS.NAME.map(...), SELECTORS.NAME.toUpperCase()): the minifier then keeps the whole table in the bundle instead of inlining the entries used.",
    "imports": [],
    "importedBy": [
@@ -3007,8 +3007,8 @@
   },
   {
    "path": "features/playback-speed/controller.js",
-   "lines": 239,
-   "header": "The playback speed: what it is, changing it, and the audio engine that plays the sound at it. A change reloads the video (loadVideoById at the current position): the engine decides a MediaSource's speed once, when YouTube creates its buffers (vendor/playback-speed/mse-hook.js). Rapid changes within RELOAD_DELAY_MS are one reload.",
+   "lines": 348,
+   "header": "The playback speed: what it is, changing it, and the audio engine that plays the sound at it. With \"Instant speed change\" on, every video plays through the speed pipeline (1x included) and a change applies in place, from the next fragment appended (vendor/playback-speed/mse-hook.js switchSpeed): no reload. Otherwise, or when the live switch cannot, a change reloads the video (loadVideoById at the current position), since the engine decides a MediaSource's speed when YouTube creates its buffers. Rapid changes within RELOAD_DELAY_MS are one reload.",
    "imports": [
     {
      "from": "vendor/playback-speed/audio-engine.js",
@@ -3017,7 +3017,7 @@
      ]
     },
     {
-     "from": "vendor/playback-speed/mse-hook.js",
+     "from": "vendor/playback-speed/timemap.js",
      "names": [
       "isSupportedSpeed",
       "SUPPORTED_SPEEDS"
@@ -3064,7 +3064,13 @@
     "features/playback-speed/controller.js#createAudioSinks.create.listener",
     "features/playback-speed/controller.js#createAudioSinks.current",
     "features/playback-speed/controller.js#createSpeedController",
+    "features/playback-speed/controller.js#createSpeedController.audioOffsetMs",
     "features/playback-speed/controller.js#createSpeedController.getSpeed",
+    "features/playback-speed/controller.js#createSpeedController.videoId",
+    "features/playback-speed/controller.js#createSpeedController.useLive",
+    "features/playback-speed/controller.js#createSpeedController.setLiveSwitch",
+    "features/playback-speed/controller.js#createSpeedController.applyQualityFor",
+    "features/playback-speed/controller.js#createSpeedController.syncMenuRate",
     "features/playback-speed/controller.js#createSpeedController.setCurrent",
     "features/playback-speed/controller.js#createSpeedController.position",
     "features/playback-speed/controller.js#createSpeedController.applyReload",
@@ -3074,13 +3080,14 @@
     "features/playback-speed/controller.js#createSpeedController.reset",
     "features/playback-speed/controller.js#createSpeedController.stop",
     "features/playback-speed/controller.js#createSpeedController.onError",
+    "features/playback-speed/controller.js#createSpeedController.resyncAudio",
     "features/playback-speed/controller.js#createSpeedController.lastReloadAt"
    ]
   },
   {
    "path": "features/playback-speed/index.js",
-   "lines": 118,
-   "header": "Playback speed (experimental, off by default; webOS 23 and newer, the webOS 22+ build only). webOS's media pipeline ignores video.playbackRate, so the engine (src/vendor/playback-speed) keeps the decoder at 1x and rescales the video's own timeline instead, and plays the sound through WebCodecs and Web Audio, time-stretched with the pitch kept. 0.25x to 2x.\n\nPicked in YouTube's own Settings > Speed menu (native-menu.js) or with the Playback Speed +, - and 1x shortcuts. Nothing is installed until the setting is on; turned off, the speed goes back to 1x at once and everything installed stands aside. The legacy build has playback-speed-absent.js in its place.",
+   "lines": 143,
+   "header": "Playback speed (experimental, off by default; webOS 23 and newer, the webOS 22+ build only). webOS's media pipeline ignores video.playbackRate, so the engine (src/vendor/playback-speed) keeps the decoder at 1x and rescales the video's own timeline instead, and plays the sound through WebCodecs and Web Audio, time-stretched with the pitch kept. 0.25x to 2x.\n\nPicked in YouTube's own Settings > Speed menu (native-menu.js) or with the Playback Speed +, -, 1x and fixed-speed shortcuts. With Instant speed change on (the default), a change applies in place, without reloading the video. Nothing is installed until the setting is on; turned off, the speed goes back to 1x at once and everything installed stands aside. The legacy build has playback-speed-absent.js in its place.",
    "imports": [
     {
      "from": "core/config.js",
@@ -3150,6 +3157,7 @@
    "exports": [
     "playbackSpeedSupported",
     "stepSpeed",
+    "setSpeedTo",
     "resetSpeed"
    ],
    "atLoad": {
@@ -3160,6 +3168,7 @@
     ],
     "settings": {
      "listen": [
+      "speedAudioOffsetMs",
       "enablePlaybackSpeed"
      ]
     }
@@ -3169,6 +3178,7 @@
     "features/playback-speed/index.js#getPlayer",
     "features/playback-speed/index.js#install",
     "features/playback-speed/index.js#stepSpeed",
+    "features/playback-speed/index.js#setSpeedTo",
     "features/playback-speed/index.js#resetSpeed"
    ]
   },
@@ -3204,7 +3214,7 @@
    "header": "YouTube's own speed controls on the TV app, which it turns off for webOS: the Speed button of the player's controls (switched on in the response that carries it) and the speed options of its Settings menu (a flag YouTube reads off its config objects). A speed picked there reaches the controller through the player's setPlaybackRate, which is wrapped wherever YouTube creates it. Everything here follows `isOn()`: with the feature off, YouTube sees what it would have seen.",
    "imports": [
     {
-     "from": "vendor/playback-speed/mse-hook.js",
+     "from": "vendor/playback-speed/timemap.js",
      "names": [
       "isSupportedSpeed"
      ]
@@ -3231,7 +3241,7 @@
   },
   {
    "path": "features/playback-speed-absent.js",
-   "lines": 15,
+   "lines": 20,
    "header": "What the legacy build (webOS 3 to 6) has in place of features/playback-speed (webpack.config.js): the speed engine needs WebCodecs, which none of those TVs have, so the shortcuts only say so and the panel shows no row.",
    "imports": [
     {
@@ -3245,11 +3255,13 @@
    "exports": [
     "playbackSpeedSupported",
     "stepSpeed",
+    "setSpeedTo",
     "resetSpeed"
    ],
    "atLoad": {},
    "functions": [
     "features/playback-speed-absent.js#stepSpeed",
+    "features/playback-speed-absent.js#setSpeedTo",
     "features/playback-speed-absent.js#resetSpeed"
    ]
   },
@@ -6502,7 +6514,7 @@
   },
   {
    "path": "ui/panel/controls/cycle-row.js",
-   "lines": 238,
+   "lines": 261,
    "header": "The left/right cycle rows, each bound to a config key, and the rows built from them for particular settings. Every control registers its config listeners once and never removes them: the panel is built once and lives for the session.",
    "imports": [
     {
@@ -6558,7 +6570,8 @@
     "createSegmentControl",
     "createShortcutControl",
     "createPreviewControl",
-    "createOpacityControl"
+    "createOpacityControl",
+    "createNumberControl"
    ],
    "atLoad": {},
    "functions": [
@@ -6583,12 +6596,14 @@
     "ui/panel/controls/cycle-row.js#createPreviewControl",
     "ui/panel/controls/cycle-row.js#createOpacityControl",
     "ui/panel/controls/cycle-row.js#createOpacityControl.changeValue",
-    "ui/panel/controls/cycle-row.js#createOpacityControl.sync"
+    "ui/panel/controls/cycle-row.js#createOpacityControl.sync",
+    "ui/panel/controls/cycle-row.js#createNumberControl",
+    "ui/panel/controls/cycle-row.js#createNumberControl.changeValue"
    ]
   },
   {
    "path": "ui/panel/controls/index.js",
-   "lines": 17,
+   "lines": 18,
    "header": "The building blocks of the options panel: checkboxes, sections, the left/right cycle rows and the colour picker, each bound to a config key.",
    "imports": [
     {
@@ -6611,7 +6626,8 @@
     "createSegmentControl",
     "createShortcutControl",
     "createPreviewControl",
-    "createOpacityControl"
+    "createOpacityControl",
+    "createNumberControl"
    ],
    "atLoad": {},
    "functions": []
@@ -6703,7 +6719,7 @@
   },
   {
    "path": "ui/panel/pages.js",
-   "lines": 249,
+   "lines": 256,
    "header": "The five pages of the options panel. Each builder returns its page element; the panel appends it and decides when it is built (Main up front, the rest one per frame once the panel is on screen).",
    "imports": [
     {
@@ -6766,6 +6782,7 @@
       "createShortcutControl",
       "createPreviewControl",
       "createOpacityControl",
+      "createNumberControl",
       "createThemeControl"
      ]
     },
@@ -6925,7 +6942,7 @@
   },
   {
    "path": "ui/shortcuts/actions.js",
-   "lines": 81,
+   "lines": 87,
    "header": "What each shortcut does. A `global` action runs anywhere, with nothing passed; the others run on a watch or Shorts page with a <video>, which `run` receives. `burst` marks the seeks, which batch rapid presses instead of being debounced.",
    "imports": [
     {
@@ -6973,7 +6990,8 @@
      "names": [
       "toggleComments",
       "toggleDescription",
-      "saveToPlaylist"
+      "saveToPlaylist",
+      "likeVideo"
      ]
     },
     {
@@ -6999,7 +7017,8 @@
      "from": "features/playback-speed/index.js",
      "names": [
       "stepSpeed",
-      "resetSpeed"
+      "resetSpeed",
+      "setSpeedTo"
      ]
     }
    ],
@@ -7014,7 +7033,8 @@
      "ui/shortcuts/seek.js#skipChapter",
      "ui/shortcuts/seek.js#performBurstSeek",
      "ui/shortcuts/playback.js#playPause",
-     "features/playback-speed/index.js#stepSpeed"
+     "features/playback-speed/index.js#stepSpeed",
+     "features/playback-speed/index.js#setSpeedTo"
     ]
    },
    "functions": [
@@ -7248,7 +7268,7 @@
   },
   {
    "path": "ui/shortcuts/panels.js",
-   "lines": 114,
+   "lines": 133,
    "header": "The watch-page side panels: comments (or live chat), description and the save dialog, each toggled like the remote would: Back when it is open, its button when it is not.",
    "imports": [
     {
@@ -7291,7 +7311,8 @@
    "exports": [
     "toggleComments",
     "toggleDescription",
-    "saveToPlaylist"
+    "saveToPlaylist",
+    "likeVideo"
    ],
    "atLoad": {},
    "functions": [
@@ -7301,7 +7322,8 @@
     "ui/shortcuts/panels.js#toggleComments",
     "ui/shortcuts/panels.js#findDescriptionButton",
     "ui/shortcuts/panels.js#toggleDescription",
-    "ui/shortcuts/panels.js#saveToPlaylist"
+    "ui/shortcuts/panels.js#saveToPlaylist",
+    "ui/shortcuts/panels.js#likeVideo"
    ]
   },
   {
@@ -7920,14 +7942,36 @@
    "functions": []
   },
   {
+   "path": "vendor/playback-speed/audio-codecs.js",
+   "lines": 13,
+   "header": "[ytaf] Stands in for the PR's legacy-decoder.js: this build reaches the engine only where WebCodecs exists (webOS 23 and newer, see features/playback-speed/index.js playbackSpeedSupported), so the decodeAudioData fallback for webOS 6 is left out (~10 KiB of bundle).",
+   "imports": [],
+   "importedBy": [
+    "vendor/playback-speed/audio-engine.js"
+   ],
+   "exports": [
+    "getAudioCodecs"
+   ],
+   "atLoad": {},
+   "functions": [
+    "vendor/playback-speed/audio-codecs.js#getAudioCodecs"
+   ]
+  },
+  {
    "path": "vendor/playback-speed/audio-engine.js",
-   "lines": 593,
+   "lines": 740,
    "header": "",
    "imports": [
     {
      "from": "vendor/playback-speed/wsola.js",
      "names": [
       "WsolaStretcher"
+     ]
+    },
+    {
+     "from": "vendor/playback-speed/audio-codecs.js",
+     "names": [
+      "getAudioCodecs"
      ]
     }
    ],
@@ -7941,10 +7985,13 @@
    "functions": [
     "vendor/playback-speed/audio-engine.js#AudioEngine.constructor",
     "vendor/playback-speed/audio-engine.js#AudioEngine.onPause",
-    "vendor/playback-speed/audio-engine.js#AudioEngine.onWaiting",
     "vendor/playback-speed/audio-engine.js#AudioEngine.onSeeking",
     "vendor/playback-speed/audio-engine.js#AudioEngine.onPlaying",
+    "vendor/playback-speed/audio-engine.js#AudioEngine.truncateAt",
+    "vendor/playback-speed/audio-engine.js#AudioEngine.setSpeed",
     "vendor/playback-speed/audio-engine.js#AudioEngine.attachVideo",
+    "vendor/playback-speed/audio-engine.js#AudioEngine.latencyS",
+    "vendor/playback-speed/audio-engine.js#AudioEngine.ahead",
     "vendor/playback-speed/audio-engine.js#AudioEngine.setVolume",
     "vendor/playback-speed/audio-engine.js#AudioEngine.configure",
     "vendor/playback-speed/audio-engine.js#AudioEngine.isSameCfg",
@@ -7956,6 +8003,7 @@
     "vendor/playback-speed/audio-engine.js#AudioEngine.reportError",
     "vendor/playback-speed/audio-engine.js#AudioEngine.onAudioData",
     "vendor/playback-speed/audio-engine.js#AudioEngine.pumpDecoder",
+    "vendor/playback-speed/audio-engine.js#AudioEngine.resync",
     "vendor/playback-speed/audio-engine.js#AudioEngine.stopFuture",
     "vendor/playback-speed/audio-engine.js#AudioEngine.tick",
     "vendor/playback-speed/audio-engine.js#AudioEngine.tick.node.onended",
@@ -7965,9 +8013,31 @@
    ]
   },
   {
-   "path": "vendor/playback-speed/containers.js",
-   "lines": 844,
-   "header": "Far above what a media fragment holds (a few hundred samples).",
+   "path": "vendor/playback-speed/element-shim.js",
+   "lines": 101,
+   "header": "",
+   "imports": [],
+   "importedBy": [
+    "vendor/playback-speed/mse-hook.js"
+   ],
+   "exports": [
+    "attachElementShim"
+   ],
+   "atLoad": {},
+   "functions": [
+    "vendor/playback-speed/element-shim.js#attachElementShim",
+    "vendor/playback-speed/element-shim.js#attachElementShim.defineProp",
+    "vendor/playback-speed/element-shim.js#attachElementShim.defineProp.newDesc.set",
+    "vendor/playback-speed/element-shim.js#attachElementShim.mapRanges",
+    "vendor/playback-speed/element-shim.js#attachElementShim.mapRanges.start",
+    "vendor/playback-speed/element-shim.js#attachElementShim.mapRanges.end",
+    "vendor/playback-speed/element-shim.js#attachElementShim.detach"
+   ]
+  },
+  {
+   "path": "vendor/playback-speed/isobmff.js",
+   "lines": 458,
+   "header": "Parses MP4 boxes from a Uint8Array. @param {Uint8Array} u8 @param {number} start @param {number} end @returns {Array<{type: string, start: number, headerSize: number, size: number, end: number, truncated: boolean}>}",
    "imports": [],
    "importedBy": [
     "vendor/playback-speed/mse-hook.js"
@@ -7979,7 +8049,176 @@
     "rewriteInitTimescale",
     "parseInitInfo",
     "audioConfigFromInit",
-    "demuxFragments",
+    "demuxFragments"
+   ],
+   "atLoad": {},
+   "functions": [
+    "vendor/playback-speed/isobmff.js#parseBoxes",
+    "vendor/playback-speed/isobmff.js#classifyMp4",
+    "vendor/playback-speed/isobmff.js#dfs",
+    "vendor/playback-speed/isobmff.js#findMdhdTimescale",
+    "vendor/playback-speed/isobmff.js#rewriteInitTimescale",
+    "vendor/playback-speed/isobmff.js#readDescr",
+    "vendor/playback-speed/isobmff.js#opusHeadFromDOps",
+    "vendor/playback-speed/isobmff.js#parseInitInfo",
+    "vendor/playback-speed/isobmff.js#audioConfigFromInit",
+    "vendor/playback-speed/isobmff.js#demuxFragments"
+   ]
+  },
+  {
+   "path": "vendor/playback-speed/mse-hook.js",
+   "lines": 1251,
+   "header": "",
+   "imports": [
+    {
+     "from": "vendor/playback-speed/isobmff.js",
+     "names": [
+      "classifyMp4",
+      "rewriteInitTimescale",
+      "parseInitInfo",
+      "audioConfigFromInit",
+      "demuxFragments",
+      "parseBoxes",
+      "findMdhdTimescale"
+     ]
+    },
+    {
+     "from": "vendor/playback-speed/webm.js",
+     "names": [
+      "classifyWebm",
+      "rewriteTimecodeScale",
+      "findTimecodeScale",
+      "audioConfigFromWebmInit",
+      "demuxClusters",
+      "parseElements"
+     ]
+    },
+    {
+     "from": "vendor/playback-speed/timemap.js",
+     "names": [
+      "SpeedTimeMap"
+     ]
+    },
+    {
+     "from": "vendor/playback-speed/element-shim.js",
+     "names": [
+      "attachElementShim"
+     ]
+    }
+   ],
+   "importedBy": [
+    "features/playback-speed/index.js"
+   ],
+   "exports": [
+    "LIVE_AHEAD_CAP_S",
+    "installMseHook"
+   ],
+   "atLoad": {},
+   "functions": [
+    "vendor/playback-speed/mse-hook.js#u8View",
+    "vendor/playback-speed/mse-hook.js#initPart",
+    "vendor/playback-speed/mse-hook.js#fragmentStartMediaTime",
+    "vendor/playback-speed/mse-hook.js#readVintAt",
+    "vendor/playback-speed/mse-hook.js#fragmentBytesRemaining",
+    "vendor/playback-speed/mse-hook.js#installMseHook",
+    "vendor/playback-speed/mse-hook.js#installMseHook.attach",
+    "vendor/playback-speed/mse-hook.js#installMseHook.win.URL.createObjectURL",
+    "vendor/playback-speed/mse-hook.js#installMseHook.win.URL.revokeObjectURL",
+    "vendor/playback-speed/mse-hook.js#installMseHook.createSession",
+    "vendor/playback-speed/mse-hook.js#installMseHook.createSession.session.targetSpeed",
+    "vendor/playback-speed/mse-hook.js#installMseHook.createSession.session.now",
+    "vendor/playback-speed/mse-hook.js#installMseHook.createSession.session.requestSpeed",
+    "vendor/playback-speed/mse-hook.js#installMseHook.createSession.session.genLimit",
+    "vendor/playback-speed/mse-hook.js#installMseHook.createSession.session.beforeSeek",
+    "vendor/playback-speed/mse-hook.js#installMseHook.createSession.session.onFragmentStart",
+    "vendor/playback-speed/mse-hook.js#installMseHook.createSession.session.updateDuration",
+    "vendor/playback-speed/mse-hook.js#installMseHook.win.MediaSource.prototype.addSourceBuffer",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchMediaSource",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchMediaSource.list.item",
+    "vendor/playback-speed/mse-hook.js#installMseHook.looksLikeInitStart",
+    "vendor/playback-speed/mse-hook.js#installMseHook.findDesc",
+    "vendor/playback-speed/mse-hook.js#installMseHook.findDesc.get",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.isUpdating",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.note",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.aheadS",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.pumpHeld",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.rewriteInit",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.setReal",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.placeFragment",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.recordFragment",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.enqueue",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.runQueue",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.sb.appendBuffer",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.processAppend",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.processAppend.run",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.sb.remove",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.sb.abort",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.syncDuration",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.bufferedEndContent",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.rebuildFrom",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.enqueueCut",
+    "vendor/playback-speed/mse-hook.js#installMseHook.debug",
+    "vendor/playback-speed/mse-hook.js#installMseHook.switchStatus",
+    "vendor/playback-speed/mse-hook.js#installMseHook.switchSpeed",
+    "vendor/playback-speed/mse-hook.js#installMseHook.uninstall",
+    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer.constructor",
+    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer.get timestampOffset",
+    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer.set timestampOffset",
+    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer.get buffered",
+    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer.get buffered.start",
+    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer.get buffered.end",
+    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer._addRange",
+    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer.appendBuffer",
+    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer._appendAudio",
+    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer._finishLater",
+    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer.remove",
+    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer.abort",
+    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer.changeType"
+   ]
+  },
+  {
+   "path": "vendor/playback-speed/timemap.js",
+   "lines": 146,
+   "header": "Supported playback speeds. @type {number[]}",
+   "imports": [],
+   "importedBy": [
+    "features/playback-speed/controller.js",
+    "features/playback-speed/native-menu.js",
+    "vendor/playback-speed/mse-hook.js"
+   ],
+   "exports": [
+    "SUPPORTED_SPEEDS",
+    "isSupportedSpeed",
+    "SpeedTimeMap"
+   ],
+   "atLoad": {},
+   "functions": [
+    "vendor/playback-speed/timemap.js#isSupportedSpeed",
+    "vendor/playback-speed/timemap.js#checkSpeed",
+    "vendor/playback-speed/timemap.js#SpeedTimeMap.constructor",
+    "vendor/playback-speed/timemap.js#SpeedTimeMap.get speed",
+    "vendor/playback-speed/timemap.js#SpeedTimeMap.set speed",
+    "vendor/playback-speed/timemap.js#SpeedTimeMap.segmentAtContent",
+    "vendor/playback-speed/timemap.js#SpeedTimeMap.segmentAtElement",
+    "vendor/playback-speed/timemap.js#SpeedTimeMap.speedAtContent",
+    "vendor/playback-speed/timemap.js#SpeedTimeMap.addSegment",
+    "vendor/playback-speed/timemap.js#SpeedTimeMap.toElement",
+    "vendor/playback-speed/timemap.js#SpeedTimeMap.toContent",
+    "vendor/playback-speed/timemap.js#SpeedTimeMap.mapRanges",
+    "vendor/playback-speed/timemap.js#SpeedTimeMap.mapRanges.start",
+    "vendor/playback-speed/timemap.js#SpeedTimeMap.mapRanges.end"
+   ]
+  },
+  {
+   "path": "vendor/playback-speed/webm.js",
+   "lines": 416,
+   "header": "",
+   "imports": [],
+   "importedBy": [
+    "vendor/playback-speed/mse-hook.js"
+   ],
+   "exports": [
     "readVint",
     "parseElements",
     "classifyWebm",
@@ -7990,114 +8229,21 @@
    ],
    "atLoad": {},
    "functions": [
-    "vendor/playback-speed/containers.js#parseBoxes",
-    "vendor/playback-speed/containers.js#classifyMp4",
-    "vendor/playback-speed/containers.js#dfs",
-    "vendor/playback-speed/containers.js#findMdhdTimescale",
-    "vendor/playback-speed/containers.js#rewriteInitTimescale",
-    "vendor/playback-speed/containers.js#readDescr",
-    "vendor/playback-speed/containers.js#opusHeadFromDOps",
-    "vendor/playback-speed/containers.js#parseInitInfo",
-    "vendor/playback-speed/containers.js#audioConfigFromInit",
-    "vendor/playback-speed/containers.js#demuxFragments",
-    "vendor/playback-speed/containers.js#readVint",
-    "vendor/playback-speed/containers.js#parseElements",
-    "vendor/playback-speed/containers.js#levelOne",
-    "vendor/playback-speed/containers.js#classifyWebm",
-    "vendor/playback-speed/containers.js#findTimecodeScale",
-    "vendor/playback-speed/containers.js#encodeVint",
-    "vendor/playback-speed/containers.js#rewriteTimecodeScale",
-    "vendor/playback-speed/containers.js#audioConfigFromWebmInit",
-    "vendor/playback-speed/containers.js#demuxClusters"
-   ]
-  },
-  {
-   "path": "vendor/playback-speed/mse-hook.js",
-   "lines": 776,
-   "header": "",
-   "imports": [
-    {
-     "from": "vendor/playback-speed/containers.js",
-     "names": [
-      "classifyMp4",
-      "rewriteInitTimescale",
-      "parseInitInfo",
-      "audioConfigFromInit",
-      "demuxFragments",
-      "parseBoxes",
-      "classifyWebm",
-      "rewriteTimecodeScale",
-      "findTimecodeScale",
-      "audioConfigFromWebmInit",
-      "demuxClusters",
-      "parseElements"
-     ]
-    }
-   ],
-   "importedBy": [
-    "features/playback-speed/controller.js",
-    "features/playback-speed/index.js",
-    "features/playback-speed/native-menu.js"
-   ],
-   "exports": [
-    "SUPPORTED_SPEEDS",
-    "isSupportedSpeed",
-    "SpeedTimeMap",
-    "attachElementShim",
-    "installMseHook"
-   ],
-   "atLoad": {},
-   "functions": [
-    "vendor/playback-speed/mse-hook.js#isSupportedSpeed",
-    "vendor/playback-speed/mse-hook.js#SpeedTimeMap.constructor",
-    "vendor/playback-speed/mse-hook.js#SpeedTimeMap.get speed",
-    "vendor/playback-speed/mse-hook.js#SpeedTimeMap.set speed",
-    "vendor/playback-speed/mse-hook.js#SpeedTimeMap.toElement",
-    "vendor/playback-speed/mse-hook.js#SpeedTimeMap.toContent",
-    "vendor/playback-speed/mse-hook.js#SpeedTimeMap.mapRanges",
-    "vendor/playback-speed/mse-hook.js#SpeedTimeMap.mapRanges.start",
-    "vendor/playback-speed/mse-hook.js#SpeedTimeMap.mapRanges.end",
-    "vendor/playback-speed/mse-hook.js#attachElementShim",
-    "vendor/playback-speed/mse-hook.js#attachElementShim.defineProp",
-    "vendor/playback-speed/mse-hook.js#attachElementShim.defineProp.newDesc.set",
-    "vendor/playback-speed/mse-hook.js#attachElementShim.mapRanges",
-    "vendor/playback-speed/mse-hook.js#attachElementShim.mapRanges.start",
-    "vendor/playback-speed/mse-hook.js#attachElementShim.mapRanges.end",
-    "vendor/playback-speed/mse-hook.js#attachElementShim.detach",
-    "vendor/playback-speed/mse-hook.js#installMseHook",
-    "vendor/playback-speed/mse-hook.js#installMseHook.attach",
-    "vendor/playback-speed/mse-hook.js#installMseHook.win.URL.createObjectURL",
-    "vendor/playback-speed/mse-hook.js#installMseHook.win.URL.revokeObjectURL",
-    "vendor/playback-speed/mse-hook.js#installMseHook.win.MediaSource.prototype.addSourceBuffer",
-    "vendor/playback-speed/mse-hook.js#installMseHook.patchMediaSource",
-    "vendor/playback-speed/mse-hook.js#installMseHook.patchMediaSource.list.item",
-    "vendor/playback-speed/mse-hook.js#installMseHook.looksLikeInitStart",
-    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer",
-    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.sb.appendBuffer",
-    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.sb.remove",
-    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.defineAccessor",
-    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.start",
-    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.end",
-    "vendor/playback-speed/mse-hook.js#installMseHook.uninstall",
-    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer.constructor",
-    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer.get timestampOffset",
-    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer.set timestampOffset",
-    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer.get buffered",
-    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer.get buffered.start",
-    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer.get buffered.end",
-    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer._addRange",
-    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer.appendBuffer",
-    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer._evictBehind",
-    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer._finishLater",
-    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer.remove",
-    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer.abort",
-    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer.changeType"
+    "vendor/playback-speed/webm.js#readVint",
+    "vendor/playback-speed/webm.js#parseElements",
+    "vendor/playback-speed/webm.js#levelOne",
+    "vendor/playback-speed/webm.js#classifyWebm",
+    "vendor/playback-speed/webm.js#findTimecodeScale",
+    "vendor/playback-speed/webm.js#encodeVint",
+    "vendor/playback-speed/webm.js#rewriteTimecodeScale",
+    "vendor/playback-speed/webm.js#audioConfigFromWebmInit",
+    "vendor/playback-speed/webm.js#demuxClusters"
    ]
   },
   {
    "path": "vendor/playback-speed/wsola.js",
-   "lines": 252,
-   "header": "",
+   "lines": 311,
+   "header": "Streaming WSOLA time-stretcher: changes tempo while keeping pitch. Plain overlap-add would repeat or drop half-periods and sound rough; WSOLA picks, within a small search window, the input frame best aligned with the natural continuation of the previous one. Note: switching between speed 1 (exact bypass) and another speed restarts the frame sequence and may click; the player resets the stretcher on speed changes.",
    "imports": [],
    "importedBy": [
     "vendor/playback-speed/audio-engine.js"
@@ -8113,6 +8259,7 @@
     "vendor/playback-speed/wsola.js#WsolaStretcher._ensureOutCapacity",
     "vendor/playback-speed/wsola.js#WsolaStretcher.push",
     "vendor/playback-speed/wsola.js#WsolaStretcher._process",
+    "vendor/playback-speed/wsola.js#WsolaStretcher._splice",
     "vendor/playback-speed/wsola.js#WsolaStretcher.available",
     "vendor/playback-speed/wsola.js#WsolaStretcher.pull",
     "vendor/playback-speed/wsola.js#WsolaStretcher.flush",
@@ -8282,6 +8429,7 @@
    "calledBy": [
     "ui/panel/controls/checkbox.js#createConfigCheckbox",
     "ui/panel/controls/cycle-row.js#createAlignedCycleControl",
+    "ui/panel/controls/cycle-row.js#createNumberControl",
     "ui/panel/controls/cycle-row.js#createOpacityControl",
     "ui/panel/controls/cycle-row.js#createPreviewControl",
     "ui/panel/controls/cycle-row.js#createSegmentControl",
@@ -8319,7 +8467,9 @@
     "features/emoji-font/observer.js#manageObserverState",
     "features/force-codec/index.js#applyMode",
     "features/logo-style.js#applyLogoStyle",
-    "features/playback-speed/controller.js#createSpeedController.applyReload",
+    "features/playback-speed/controller.js#createSpeedController.applyQualityFor",
+    "features/playback-speed/controller.js#createSpeedController.audioOffsetMs",
+    "features/playback-speed/controller.js#createSpeedController.useLive",
     "features/playback-speed/index.js#isOn",
     "features/return-dislike/bootstrap.js#bootstrapReturnDislike",
     "features/sponsorblock/bootstrap.js#bootstrapSponsorBlock",
@@ -8333,6 +8483,8 @@
     "ui/panel/controls/color-picker.js#createColorPicker",
     "ui/panel/controls/cycle-row.js#createCycleControl.cycle",
     "ui/panel/controls/cycle-row.js#createCycleControl.displayValue",
+    "ui/panel/controls/cycle-row.js#createNumberControl",
+    "ui/panel/controls/cycle-row.js#createNumberControl.changeValue",
     "ui/panel/controls/cycle-row.js#createOpacityControl",
     "ui/panel/controls/cycle-row.js#createOpacityControl.changeValue",
     "ui/panel/controls/cycle-row.js#createOpacityControl.sync",
@@ -8365,6 +8517,7 @@
     "ui/panel/controls/checkbox.js#createConfigCheckbox",
     "ui/panel/controls/color-picker.js#createColorPicker",
     "ui/panel/controls/cycle-row.js#createCycleControl.cycle",
+    "ui/panel/controls/cycle-row.js#createNumberControl.changeValue",
     "ui/panel/controls/cycle-row.js#createOpacityControl.changeValue",
     "ui/panel/panel.js#createHeading.toggleTheme",
     "ui/shortcuts/bindings.js#ensureMenuKey",
@@ -8401,6 +8554,7 @@
     "ui/panel/controls/checkbox.js#createConfigCheckbox",
     "ui/panel/controls/color-picker.js#createColorPicker",
     "ui/panel/controls/cycle-row.js#createCycleControl",
+    "ui/panel/controls/cycle-row.js#createNumberControl",
     "ui/panel/controls/cycle-row.js#createOpacityControl",
     "ui/panel/controls/cycle-row.js#createThumbnailQualityControl",
     "ui/panel/pages.js#buildDeArrowPage",
@@ -15639,8 +15793,8 @@
    "params": "player, at, capped",
    "exported": false,
    "lines": [
-    31,
-    50
+    42,
+    61
    ],
    "description": "On webOS 25 loadVideoById(id, at) starts up to ~25 s before `at`, even at 1x: once the reloaded video plays it is sent back to `at`. When `capped()` the 1080p cap is set again then too: the reload drops it, and YouTube then falls to 480p on a 60 fps video (the frames a 60 Hz screen cannot show count as dropped).",
    "browser": [
@@ -15654,11 +15808,11 @@
    "id": "features/playback-speed/controller.js#createAudioSinks",
    "name": "createAudioSinks",
    "kind": "function",
-   "params": "onError",
+   "params": "onError, getExtraDelayMs",
    "exported": false,
    "lines": [
-    58,
-    90
+    69,
+    110
    ],
    "description": "The audio engines, one at a time: `create({ speed, element })` starts one for a new MediaSource at `speed`, playing along with `element` (its volume and mute followed), and stops the previous one; `release()` stops it. `onError` is the engine's: a video it cannot play.",
    "calledBy": [
@@ -15672,8 +15826,8 @@
    "params": "",
    "exported": false,
    "lines": [
-    62,
-    67
+    73,
+    78
    ],
    "description": "Stops the engine of the previous MediaSource, if one is playing.",
    "calledBy": [
@@ -15684,11 +15838,11 @@
    "id": "features/playback-speed/controller.js#createAudioSinks.create",
    "name": "createAudioSinks.create",
    "kind": "arrow",
-   "params": "{ speed, element }",
+   "params": "{ speed, element, speedAt = null, contentAhead = null, genLimit = null }",
    "exported": false,
    "lines": [
-    70,
-    84
+    81,
+    104
    ],
    "description": "A new engine for a MediaSource at `speed`, following `element`'s volume.",
    "calls": [
@@ -15709,8 +15863,8 @@
    "params": "",
    "exported": false,
    "lines": [
-    77,
-    77
+    97,
+    97
    ],
    "description": "Follows the <video>'s volume and mute.",
    "calledBy": [
@@ -15724,8 +15878,8 @@
    "params": "",
    "exported": false,
    "lines": [
-    87,
-    87
+    107,
+    107
    ],
    "description": "The engine playing, or null."
   },
@@ -15736,16 +15890,40 @@
    "params": "{ getPlayer, notify, isOn, isSupported }",
    "exported": true,
    "lines": [
-    97,
-    239
+    117,
+    348
    ],
    "description": "The controller: `getPlayer()` is YouTube's player element (or null), `notify(text)` shows a toast, `isOn()` whether the setting is on, and `isSupported()` whether this TV can (WebCodecs' AudioDecoder).",
    "calls": [
     "features/playback-speed/controller.js#createAudioSinks",
+    "features/playback-speed/controller.js#createSpeedController.audioOffsetMs",
     "features/playback-speed/controller.js#createSpeedController.onError"
    ],
    "calledBy": [
     "features/playback-speed/index.js#install"
+   ]
+  },
+  {
+   "id": "features/playback-speed/controller.js#createSpeedController.audioOffsetMs",
+   "name": "createSpeedController.audioOffsetMs",
+   "kind": "arrow",
+   "params": "",
+   "exported": false,
+   "lines": [
+    126,
+    129
+   ],
+   "description": "The A/V offset in ms from the settings (positive = later audio).",
+   "calls": [
+    "core/config.js#configRead"
+   ],
+   "settings": {
+    "read": [
+     "speedAudioOffsetMs"
+    ]
+   },
+   "calledBy": [
+    "features/playback-speed/controller.js#createSpeedController"
    ]
   },
   {
@@ -15755,10 +15933,105 @@
    "params": "",
    "exported": false,
    "lines": [
-    105,
-    105
+    134,
+    134
    ],
    "description": "The speed in effect: 1 while the setting is off or the TV cannot."
+  },
+  {
+   "id": "features/playback-speed/controller.js#createSpeedController.videoId",
+   "name": "createSpeedController.videoId",
+   "kind": "function",
+   "params": "",
+   "exported": false,
+   "lines": [
+    137,
+    145
+   ],
+   "description": "The id of the video playing, or null.",
+   "calledBy": [
+    "features/playback-speed/controller.js#createSpeedController.onError",
+    "features/playback-speed/controller.js#createSpeedController.useLive"
+   ]
+  },
+  {
+   "id": "features/playback-speed/controller.js#createSpeedController.useLive",
+   "name": "createSpeedController.useLive",
+   "kind": "function",
+   "params": "",
+   "exported": false,
+   "lines": [
+    148,
+    151
+   ],
+   "description": "Whether new MediaSources go through the speed pipeline even at 1x (live sessions).",
+   "calls": [
+    "core/config.js#configRead",
+    "features/playback-speed/controller.js#createSpeedController.videoId"
+   ],
+   "settings": {
+    "read": [
+     "instantSpeedChange"
+    ]
+   },
+   "calledBy": [
+    "features/playback-speed/controller.js#createSpeedController.onError"
+   ]
+  },
+  {
+   "id": "features/playback-speed/controller.js#createSpeedController.setLiveSwitch",
+   "name": "createSpeedController.setLiveSwitch",
+   "kind": "function",
+   "params": "fn",
+   "exported": false,
+   "lines": [
+    154,
+    156
+   ],
+   "description": "index.js hands over the hook's in-place switch: true when it took the change."
+  },
+  {
+   "id": "features/playback-speed/controller.js#createSpeedController.applyQualityFor",
+   "name": "createSpeedController.applyQualityFor",
+   "kind": "function",
+   "params": "player, speed, fromSpeed, live",
+   "exported": false,
+   "lines": [
+    165,
+    184
+   ],
+   "description": "The quality range for `speed` coming from `fromSpeed`: 1080p above CAP_ABOVE. A live change (`live`) touches the quality only when it must: YouTube rebuilds the media for a new quality (a reload, seen on webOS 26), so the cap is set only over a video above 1080p, and lifted on the next video rather than now.",
+   "calls": [
+    "core/config.js#configRead"
+   ],
+   "settings": {
+    "read": [
+     "forceHighResVideo"
+    ]
+   },
+   "calledBy": [
+    "features/playback-speed/controller.js#createSpeedController.applyReload",
+    "features/playback-speed/controller.js#createSpeedController.setSpeed"
+   ]
+  },
+  {
+   "id": "features/playback-speed/controller.js#createSpeedController.syncMenuRate",
+   "name": "createSpeedController.syncMenuRate",
+   "kind": "function",
+   "params": "player, delay",
+   "exported": false,
+   "lines": [
+    187,
+    197
+   ],
+   "description": "YouTube's own menu shows what the player was told: keep it in line.",
+   "browser": [
+    "setTimeout"
+   ],
+   "calledBy": [
+    "features/playback-speed/controller.js#createSpeedController.applyReload",
+    "features/playback-speed/controller.js#createSpeedController.setSpeed"
+   ]
   },
   {
    "id": "features/playback-speed/controller.js#createSpeedController.setCurrent",
@@ -15767,8 +16040,8 @@
    "params": "speed",
    "exported": false,
    "lines": [
-    108,
-    111
+    200,
+    203
    ],
    "description": "Records a new speed, and whether it holds the video at 1080p (core/speed-cap.js).",
    "calls": [
@@ -15787,8 +16060,8 @@
    "params": "player",
    "exported": false,
    "lines": [
-    114,
-    120
+    206,
+    212
    ],
    "description": "The player's position in seconds, 0 when it cannot say.",
    "calledBy": [
@@ -15799,24 +16072,17 @@
    "id": "features/playback-speed/controller.js#createSpeedController.applyReload",
    "name": "createSpeedController.applyReload",
    "kind": "function",
-   "params": "{ position: at, fromSpeed }",
+   "params": "{ position: at, fromSpeed, force }",
    "exported": false,
    "lines": [
-    123,
-    153
+    215,
+    231
    ],
    "description": "Reloads the video at the new speed, unless the burst came back to where it started.",
    "calls": [
-    "core/config.js#configRead",
+    "features/playback-speed/controller.js#createSpeedController.applyQualityFor",
+    "features/playback-speed/controller.js#createSpeedController.syncMenuRate",
     "features/playback-speed/controller.js#restorePosition"
-   ],
-   "settings": {
-    "read": [
-     "forceHighResVideo"
-    ]
-   },
-   "browser": [
-    "setTimeout"
    ],
    "calledBy": [
     "features/playback-speed/controller.js#createSpeedController.scheduleReload"
@@ -15826,11 +16092,11 @@
    "id": "features/playback-speed/controller.js#createSpeedController.scheduleReload",
    "name": "createSpeedController.scheduleReload",
    "kind": "function",
-   "params": "fromSpeed, immediate",
+   "params": "fromSpeed, immediate, force",
    "exported": false,
    "lines": [
-    156,
-    172
+    234,
+    251
    ],
    "description": "Reloads RELOAD_DELAY_MS from now (at once with `immediate`), keeping the burst's start.",
    "calls": [
@@ -15853,14 +16119,16 @@
    "params": "speed, { immediate = false }",
    "exported": false,
    "lines": [
-    179,
-    193
+    258,
+    284
    ],
    "description": "Plays at `speed` (one of SUPPORTED_SPEEDS): says so, and reloads (at once with `immediate`, for a pick from YouTube's menu). Says why not when the setting is off or the TV cannot.",
    "calls": [
+    "features/playback-speed/controller.js#createSpeedController.applyQualityFor",
     "features/playback-speed/controller.js#createSpeedController.scheduleReload",
     "features/playback-speed/controller.js#createSpeedController.setCurrent",
-    "vendor/playback-speed/mse-hook.js#isSupportedSpeed"
+    "features/playback-speed/controller.js#createSpeedController.syncMenuRate",
+    "vendor/playback-speed/timemap.js#isSupportedSpeed"
    ],
    "calledBy": [
     "features/playback-speed/controller.js#createSpeedController.reset",
@@ -15874,8 +16142,8 @@
    "params": "dir",
    "exported": false,
    "lines": [
-    196,
-    201
+    287,
+    292
    ],
    "description": "One step up (dir >= 0) or down the speeds, stopping at the ends.",
    "calls": [
@@ -15889,8 +16157,8 @@
    "params": "",
    "exported": false,
    "lines": [
-    204,
-    206
+    295,
+    297
    ],
    "description": "Back to 1x.",
    "calls": [
@@ -15904,8 +16172,8 @@
    "params": "",
    "exported": false,
    "lines": [
-    209,
-    214
+    300,
+    305
    ],
    "description": "The setting was turned off: back to 1x at once, not on the next video.",
    "calls": [
@@ -15920,17 +16188,31 @@
    "params": "e",
    "exported": false,
    "lines": [
-    217,
-    224
+    308,
+    326
    ],
    "description": "The engine cannot play this video (an audio codec WebCodecs lacks): back to 1x.",
    "calls": [
     "features/playback-speed/controller.js#createSpeedController.scheduleReload",
-    "features/playback-speed/controller.js#createSpeedController.setCurrent"
+    "features/playback-speed/controller.js#createSpeedController.setCurrent",
+    "features/playback-speed/controller.js#createSpeedController.useLive",
+    "features/playback-speed/controller.js#createSpeedController.videoId"
    ],
    "calledBy": [
     "features/playback-speed/controller.js#createSpeedController"
    ]
+  },
+  {
+   "id": "features/playback-speed/controller.js#createSpeedController.resyncAudio",
+   "name": "createSpeedController.resyncAudio",
+   "kind": "property",
+   "params": "",
+   "exported": false,
+   "lines": [
+    338,
+    341
+   ],
+   "description": "Applies a new audio offset to the playing audio at once."
   },
   {
    "id": "features/playback-speed/controller.js#createSpeedController.lastReloadAt",
@@ -15939,8 +16221,8 @@
    "params": "",
    "exported": false,
    "lines": [
-    237,
-    237
+    346,
+    346
    ],
    "description": "When the last speed change reloaded the video (Date.now()), 0 before any."
   },
@@ -15951,8 +16233,8 @@
    "params": "",
    "exported": false,
    "lines": [
-    39,
-    39
+    40,
+    40
    ],
    "description": "Whether the setting is on.",
    "calls": [
@@ -15966,6 +16248,7 @@
    "calledBy": [
     "features/playback-speed/index.js#(top level)",
     "features/playback-speed/index.js#install",
+    "features/playback-speed/index.js#setSpeedTo",
     "features/playback-speed/index.js#stepSpeed"
    ]
   },
@@ -15976,8 +16259,8 @@
    "params": "",
    "exported": false,
    "lines": [
-    42,
-    44
+    43,
+    45
    ],
    "description": "YouTube's player element, or null.",
    "selectors": [
@@ -15998,8 +16281,8 @@
    "params": "",
    "exported": false,
    "lines": [
-    53,
-    93
+    54,
+    98
    ],
    "description": "Installs everything, once, the first time the setting is on: the engine's MediaSource hook, YouTube's speed menu and button, and the cap of the next video at 1080p above 1.25x.",
    "calls": [
@@ -16023,6 +16306,7 @@
    ],
    "calledBy": [
     "features/playback-speed/index.js#(top level)",
+    "features/playback-speed/index.js#setSpeedTo",
     "features/playback-speed/index.js#stepSpeed"
    ]
   },
@@ -16033,10 +16317,30 @@
    "params": "direction",
    "exported": true,
    "lines": [
-    96,
-    107
+    101,
+    112
    ],
    "description": "One step up (+1) or down (-1) the speeds: the Playback Speed + and - shortcuts.",
+   "calls": [
+    "features/playback-speed/index.js#install",
+    "features/playback-speed/index.js#isOn",
+    "ui/toast/index.js#showNotification"
+   ],
+   "calledBy": [
+    "ui/shortcuts/actions.js#(top level)"
+   ]
+  },
+  {
+   "id": "features/playback-speed/index.js#setSpeedTo",
+   "name": "setSpeedTo",
+   "kind": "function",
+   "params": "speed",
+   "exported": true,
+   "lines": [
+    118,
+    129
+   ],
+   "description": "Straight to `speed` (one of SUPPORTED_SPEEDS): the fixed-speed shortcuts. Pressed again at that speed, back to 1x, so one key turns it on and off.",
    "calls": [
     "features/playback-speed/index.js#install",
     "features/playback-speed/index.js#isOn",
@@ -16053,8 +16357,8 @@
    "params": "",
    "exported": true,
    "lines": [
-    110,
-    112
+    132,
+    134
    ],
    "description": "Back to 1x: the Playback Speed 1x shortcut."
   },
@@ -16116,7 +16420,7 @@
    ],
    "description": "setPlaybackRate as YouTube calls it, with the pick passed on.",
    "calls": [
-    "vendor/playback-speed/mse-hook.js#isSupportedSpeed"
+    "vendor/playback-speed/timemap.js#isSupportedSpeed"
    ]
   },
   {
@@ -16171,14 +16475,29 @@
    ]
   },
   {
+   "id": "features/playback-speed-absent.js#setSpeedTo",
+   "name": "setSpeedTo",
+   "kind": "function",
+   "params": "",
+   "exported": true,
+   "lines": [
+    15,
+    17
+   ],
+   "description": "The fixed-speed shortcuts: says the TV cannot.",
+   "calls": [
+    "ui/toast/index.js#showNotification"
+   ]
+  },
+  {
    "id": "features/playback-speed-absent.js#resetSpeed",
    "name": "resetSpeed",
    "kind": "function",
    "params": "",
    "exported": true,
    "lines": [
-    15,
-    15
+    20,
+    20
    ],
    "description": "The Playback Speed 1x shortcut: nothing to reset."
   },
@@ -22472,6 +22791,7 @@
    ],
    "calledBy": [
     "ui/panel/controls/cycle-row.js#createCycleControl",
+    "ui/panel/controls/cycle-row.js#createNumberControl",
     "ui/panel/controls/cycle-row.js#createOpacityControl"
    ]
   },
@@ -22919,6 +23239,47 @@
    },
    "calledBy": [
     "ui/panel/controls/cycle-row.js#createOpacityControl"
+   ]
+  },
+  {
+   "id": "ui/panel/controls/cycle-row.js#createNumberControl",
+   "name": "createNumberControl",
+   "kind": "function",
+   "params": "key, { step, min, max, unit = '' }",
+   "exported": true,
+   "lines": [
+    244,
+    261
+   ],
+   "description": "A number setting changed in steps of `step` within [min, max], shown with `unit` (the audio offset of the playback speed, in ms).",
+   "calls": [
+    "core/config.js#configAddChangeListener",
+    "core/config.js#configGetDesc",
+    "core/config.js#configRead",
+    "ui/panel/controls/cycle-row.js#createControlRow",
+    "ui/panel/controls/cycle-row.js#createNumberControl.changeValue"
+   ],
+   "calledBy": [
+    "ui/panel/pages.js#buildUITweaksPage"
+   ]
+  },
+  {
+   "id": "ui/panel/controls/cycle-row.js#createNumberControl.changeValue",
+   "name": "createNumberControl.changeValue",
+   "kind": "arrow",
+   "params": "delta",
+   "exported": false,
+   "lines": [
+    246,
+    249
+   ],
+   "description": "Adds `delta` to the stored value, kept within min-max.",
+   "calls": [
+    "core/config.js#configRead",
+    "core/config.js#configWrite"
+   ],
+   "calledBy": [
+    "ui/panel/controls/cycle-row.js#createNumberControl"
    ]
   },
   {
@@ -23416,8 +23777,8 @@
    "params": "text",
    "exported": false,
    "lines": [
-    34,
-    34
+    35,
+    35
    ],
    "description": "A line of small help text under a row.",
    "calls": [
@@ -23435,8 +23796,8 @@
    "params": "text",
    "exported": false,
    "lines": [
-    37,
-    37
+    38,
+    38
    ],
    "description": "The centred small print at the foot of a page: what the feature is and where it comes from.",
    "calls": [
@@ -23454,8 +23815,8 @@
    "params": "",
    "exported": true,
    "lines": [
-    44,
-    100
+    45,
+    101
    ],
    "description": "The Main page: Cosmetic Filtering (Ad Blocking and the filters that depend on it, greyed out while it is off), then the other features.",
    "calls": [
@@ -23499,8 +23860,8 @@
    "params": "",
    "exported": false,
    "lines": [
-    70,
-    75
+    71,
+    76
    ],
    "description": "Greys out the rows that depend on Ad Blocking while it is off.",
    "calls": [
@@ -23523,8 +23884,8 @@
    "params": "",
    "exported": true,
    "lines": [
-    104,
-    135
+    105,
+    136
    ],
    "description": "The SponsorBlock page: the switch, one row per category, and the SponsorBlock options.",
    "calls": [
@@ -23560,8 +23921,8 @@
    "params": "",
    "exported": true,
    "lines": [
-    143,
-    186
+    144,
+    187
    ],
    "description": "The DeArrow page: the switch and the logo, then the title and thumbnail options, greyed out while it is off (and the thumbnail fallback while crowdsourced thumbnails are). Title formatting is in the webOS 22+ build only (features/dearrow/titles.js): the legacy one gets no formatting rows.",
    "calls": [
@@ -23595,8 +23956,8 @@
    "params": "",
    "exported": false,
    "lines": [
-    174,
-    181
+    175,
+    182
    ],
    "description": "Greys out the rows while DeArrow is off, and the fallback while crowdsourced thumbnails are.",
    "calls": [
@@ -23620,8 +23981,8 @@
    "params": "",
    "exported": true,
    "lines": [
-    190,
-    200
+    191,
+    201
    ],
    "description": "The Shortcuts page: one row per configurable key.",
    "calls": [
@@ -23636,14 +23997,15 @@
    "params": "",
    "exported": true,
    "lines": [
-    207,
-    249
+    208,
+    256
    ],
    "description": "The UI Tweaks page: shelf opacity, previews, titles, rows ahead, Liquid Glass, the theme, the emoji fix on webOS 3/4, and playback speed where the TV can (webOS 23 and newer).",
    "calls": [
     "core/webos.js#getWebOSVersion",
     "ui/dom.js#createElement",
     "ui/panel/controls/checkbox.js#createConfigCheckbox",
+    "ui/panel/controls/cycle-row.js#createNumberControl",
     "ui/panel/controls/cycle-row.js#createOpacityControl",
     "ui/panel/controls/cycle-row.js#createPreviewControl",
     "ui/panel/controls/cycle-row.js#createThemeControl",
@@ -23659,7 +24021,9 @@
      "enableRowsAhead",
      "removeBlackBorders",
      "enableLegacyEmojiFix",
-     "enablePlaybackSpeed"
+     "enablePlaybackSpeed",
+     "instantSpeedChange",
+     "speedAudioOffsetMs"
     ]
    }
   },
@@ -24205,6 +24569,7 @@
    ],
    "description": "Clicks a YouTube button, and calls its component's onSelect() when it has one.",
    "calledBy": [
+    "ui/shortcuts/panels.js#likeVideo",
     "ui/shortcuts/panels.js#toggleComments",
     "ui/shortcuts/panels.js#togglePanelButton",
     "ui/shortcuts/playback.js#toggleSubtitles"
@@ -24290,6 +24655,7 @@
     "querySelector"
    ],
    "calledBy": [
+    "ui/shortcuts/panels.js#likeVideo",
     "ui/shortcuts/panels.js#saveToPlaylist",
     "ui/shortcuts/panels.js#toggleComments"
    ]
@@ -24306,6 +24672,7 @@
    ],
    "description": "Whether a toggle button shows as on (aria-pressed or aria-selected).",
    "calledBy": [
+    "ui/shortcuts/panels.js#likeVideo",
     "ui/shortcuts/panels.js#togglePanelButton"
    ]
   },
@@ -24425,6 +24792,28 @@
    ],
    "browser": [
     "querySelector"
+   ]
+  },
+  {
+   "id": "ui/shortcuts/panels.js#likeVideo",
+   "name": "likeVideo",
+   "kind": "function",
+   "params": "",
+   "exported": true,
+   "lines": [
+    120,
+    133
+   ],
+   "description": "Likes the video playing, or takes the like back, as its thumbs-up under the player would; says which, or that there is no button to press.",
+   "calls": [
+    "ui/shortcuts/helpers.js#triggerInternal",
+    "ui/shortcuts/panels.js#firstMatch",
+    "ui/shortcuts/panels.js#isPressed",
+    "ui/toast/index.js#showNotification"
+   ],
+   "selectors": [
+    "LIKE_BUTTONS",
+    "BUTTON_SHELLS"
    ]
   },
   {
@@ -24991,7 +25380,9 @@
    },
    "calledBy": [
     "features/force-codec/index.js#applyMode",
+    "features/playback-speed-absent.js#setSpeedTo",
     "features/playback-speed-absent.js#stepSpeed",
+    "features/playback-speed/index.js#setSpeedTo",
     "features/playback-speed/index.js#stepSpeed",
     "features/sponsorblock/blue-key.js#jumpToHighlight",
     "features/sponsorblock/blue-key.js#manualSkipOrHighlight",
@@ -25008,6 +25399,7 @@
     "ui/shortcuts/bindings.js#ensureMenuKey",
     "ui/shortcuts/helpers.js#announcePressed",
     "ui/shortcuts/oled.js#toggleOledOverlay",
+    "ui/shortcuts/panels.js#likeVideo",
     "ui/shortcuts/panels.js#toggleComments",
     "ui/shortcuts/panels.js#togglePanelButton",
     "ui/shortcuts/playback.js#notifyPlayPause",
@@ -26004,18 +26396,33 @@
    ]
   },
   {
+   "id": "vendor/playback-speed/audio-codecs.js#getAudioCodecs",
+   "name": "getAudioCodecs",
+   "kind": "function",
+   "params": "win",
+   "exported": true,
+   "lines": [
+    7,
+    13
+   ],
+   "description": "The WebCodecs classes the audio engine uses: the native ones.",
+   "calledBy": [
+    "vendor/playback-speed/audio-engine.js#AudioEngine.constructor"
+   ]
+  },
+  {
    "id": "vendor/playback-speed/audio-engine.js#AudioEngine.constructor",
    "name": "AudioEngine.constructor",
    "kind": "method",
-   "params": "{ win, speed, leadS = 0.4, chunkS = 0.1, extraDelayMs = 0, onError, createStretcher }",
+   "params": "{ win, speed, leadS = 0.4, chunkS = 0.1, extraDelayMs = 0, getExtraDelayMs = null, onError, createStretcher, speedAt = null, contentAhead = null, genLimit = null }",
    "exported": false,
    "lines": [
-    6,
-    102
+    9,
+    120
    ],
    "description": "",
    "calls": [
-    "vendor/playback-speed/audio-engine.js#AudioEngine.reportError",
+    "vendor/playback-speed/audio-codecs.js#getAudioCodecs",
     "vendor/playback-speed/audio-engine.js#AudioEngine.tick",
     "vendor/playback-speed/wsola.js#WsolaStretcher.constructor"
    ],
@@ -26033,27 +26440,8 @@
    "params": "",
    "exported": false,
    "lines": [
-    71,
-    78
-   ],
-   "description": "",
-   "calls": [
-    "vendor/playback-speed/audio-engine.js#AudioEngine.stopFuture"
-   ],
-   "calledBy": [
-    "vendor/playback-speed/audio-engine.js#AudioEngine.attachVideo",
-    "vendor/playback-speed/audio-engine.js#AudioEngine.destroy"
-   ]
-  },
-  {
-   "id": "vendor/playback-speed/audio-engine.js#AudioEngine.onWaiting",
-   "name": "AudioEngine.onWaiting",
-   "kind": "assigned",
-   "params": "",
-   "exported": false,
-   "lines": [
-    79,
-    84
+    96,
+    103
    ],
    "description": "",
    "calls": [
@@ -26071,8 +26459,8 @@
    "params": "",
    "exported": false,
    "lines": [
-    85,
-    96
+    104,
+    115
    ],
    "description": "",
    "calls": [
@@ -26090,13 +26478,40 @@
    "params": "",
    "exported": false,
    "lines": [
-    97,
-    101
+    116,
+    119
    ],
    "description": "",
    "calledBy": [
     "vendor/playback-speed/audio-engine.js#AudioEngine.attachVideo",
     "vendor/playback-speed/audio-engine.js#AudioEngine.destroy"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/audio-engine.js#AudioEngine.truncateAt",
+   "name": "AudioEngine.truncateAt",
+   "kind": "method",
+   "params": "c",
+   "exported": false,
+   "lines": [
+    128,
+    150
+   ],
+   "description": "Drops the queued audio from content time c on (stopping the buffer that spans it exactly there) and goes on generating from c. Used when a speed change is requested: audio stretched for the old speed must not run past the earliest point where the new one can start."
+  },
+  {
+   "id": "vendor/playback-speed/audio-engine.js#AudioEngine.setSpeed",
+   "name": "AudioEngine.setSpeed",
+   "kind": "method",
+   "params": "speed",
+   "exported": false,
+   "lines": [
+    156,
+    164
+   ],
+   "description": "Plays at a new speed from now on. The queued audio was stretched for the old one: drop it and re-anchor on the video clock (a gap of a few tens of ms).",
+   "calls": [
+    "vendor/playback-speed/audio-engine.js#AudioEngine.stopFuture"
    ]
   },
   {
@@ -26106,24 +26521,52 @@
    "params": "el",
    "exported": false,
    "lines": [
-    104,
-    112
+    166,
+    173
    ],
    "description": "",
    "calls": [
     "vendor/playback-speed/audio-engine.js#AudioEngine.onPause",
     "vendor/playback-speed/audio-engine.js#AudioEngine.onPlaying",
-    "vendor/playback-speed/audio-engine.js#AudioEngine.onSeeking",
-    "vendor/playback-speed/audio-engine.js#AudioEngine.onWaiting"
+    "vendor/playback-speed/audio-engine.js#AudioEngine.onSeeking"
    ],
    "events": {
     "listen": [
      "pause",
-     "waiting",
      "seeking",
      "playing"
     ]
    }
+  },
+  {
+   "id": "vendor/playback-speed/audio-engine.js#AudioEngine.latencyS",
+   "name": "AudioEngine.latencyS",
+   "kind": "method",
+   "params": "",
+   "exported": false,
+   "lines": [
+    182,
+    194
+   ],
+   "description": "Seconds between scheduling audio on the AudioContext and hearing it, minus the user offset. The engine used to align the scheduled time itself with the video clock, so the sound came out late by the output latency (42.7 ms of baseLatency alone on an LG C1, which has no outputLatency), noticeable at 1.5x-2x where lips move faster.",
+   "calledBy": [
+    "vendor/playback-speed/audio-engine.js#AudioEngine.tick"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/audio-engine.js#AudioEngine.ahead",
+   "name": "AudioEngine.ahead",
+   "kind": "method",
+   "params": "c, dt",
+   "exported": false,
+   "lines": [
+    196,
+    198
+   ],
+   "description": "",
+   "calledBy": [
+    "vendor/playback-speed/audio-engine.js#AudioEngine.tick"
+   ]
   },
   {
    "id": "vendor/playback-speed/audio-engine.js#AudioEngine.setVolume",
@@ -26132,8 +26575,8 @@
    "params": "v, muted",
    "exported": false,
    "lines": [
-    114,
-    118
+    200,
+    204
    ],
    "description": ""
   },
@@ -26144,8 +26587,8 @@
    "params": "cfg",
    "exported": false,
    "lines": [
-    120,
-    150
+    206,
+    236
    ],
    "description": "",
    "calls": [
@@ -26162,8 +26605,8 @@
    "params": "c1, c2",
    "exported": false,
    "lines": [
-    152,
-    172
+    238,
+    258
    ],
    "description": "",
    "calledBy": [
@@ -26177,8 +26620,8 @@
    "params": "chunks",
    "exported": false,
    "lines": [
-    174,
-    194
+    260,
+    280
    ],
    "description": "",
    "calls": [
@@ -26193,10 +26636,10 @@
    "params": "ptsUs",
    "exported": false,
    "lines": [
-    196,
-    205
+    283,
+    292
    ],
-   "description": "",
+   "description": "Index of the first archived chunk with pts >= ptsUs.",
    "calledBy": [
     "vendor/playback-speed/audio-engine.js#AudioEngine.pumpDecoder",
     "vendor/playback-speed/audio-engine.js#AudioEngine.push"
@@ -26209,8 +26652,8 @@
    "params": "a, b",
    "exported": false,
    "lines": [
-    207,
-    252
+    294,
+    339
    ],
    "description": "",
    "calls": [
@@ -26224,8 +26667,8 @@
    "params": "",
    "exported": false,
    "lines": [
-    254,
-    266
+    341,
+    353
    ],
    "description": "",
    "calls": [
@@ -26239,15 +26682,14 @@
    "params": "",
    "exported": false,
    "lines": [
-    268,
-    285
+    355,
+    372
    ],
    "description": "",
    "calls": [
     "vendor/playback-speed/audio-engine.js#AudioEngine.onPause",
     "vendor/playback-speed/audio-engine.js#AudioEngine.onPlaying",
     "vendor/playback-speed/audio-engine.js#AudioEngine.onSeeking",
-    "vendor/playback-speed/audio-engine.js#AudioEngine.onWaiting",
     "vendor/playback-speed/audio-engine.js#AudioEngine.stopFuture"
    ]
   },
@@ -26258,13 +26700,12 @@
    "params": "e",
    "exported": false,
    "lines": [
-    287,
-    293
+    374,
+    380
    ],
    "description": "",
    "calledBy": [
-    "vendor/playback-speed/audio-engine.js#AudioEngine.configure",
-    "vendor/playback-speed/audio-engine.js#AudioEngine.constructor"
+    "vendor/playback-speed/audio-engine.js#AudioEngine.configure"
    ]
   },
   {
@@ -26274,8 +26715,8 @@
    "params": "data",
    "exported": false,
    "lines": [
-    295,
-    313
+    382,
+    400
    ],
    "description": "",
    "calledBy": [
@@ -26289,8 +26730,8 @@
    "params": "",
    "exported": false,
    "lines": [
-    315,
-    339
+    402,
+    431
    ],
    "description": "",
    "calls": [
@@ -26303,14 +26744,26 @@
    ]
   },
   {
+   "id": "vendor/playback-speed/audio-engine.js#AudioEngine.resync",
+   "name": "AudioEngine.resync",
+   "kind": "method",
+   "params": "",
+   "exported": false,
+   "lines": [
+    438,
+    440
+   ],
+   "description": "Re-anchors the queued audio at the next tick, e.g. after the user changes the audio offset: the drift correction ignores anything under 45 ms and fixes the rest by 8% tempo over seconds, so a 10 ms step was never heard."
+  },
+  {
    "id": "vendor/playback-speed/audio-engine.js#AudioEngine.stopFuture",
    "name": "AudioEngine.stopFuture",
    "kind": "method",
    "params": "",
    "exported": false,
    "lines": [
-    341,
-    351
+    442,
+    452
    ],
    "description": "",
    "calledBy": [
@@ -26318,8 +26771,8 @@
     "vendor/playback-speed/audio-engine.js#AudioEngine.discard",
     "vendor/playback-speed/audio-engine.js#AudioEngine.onPause",
     "vendor/playback-speed/audio-engine.js#AudioEngine.onSeeking",
-    "vendor/playback-speed/audio-engine.js#AudioEngine.onWaiting",
     "vendor/playback-speed/audio-engine.js#AudioEngine.reset",
+    "vendor/playback-speed/audio-engine.js#AudioEngine.setSpeed",
     "vendor/playback-speed/audio-engine.js#AudioEngine.tick"
    ]
   },
@@ -26330,12 +26783,14 @@
    "params": "",
    "exported": false,
    "lines": [
-    353,
-    518
+    454,
+    644
    ],
    "description": "",
    "calls": [
+    "vendor/playback-speed/audio-engine.js#AudioEngine.ahead",
     "vendor/playback-speed/audio-engine.js#AudioEngine.extractPcm",
+    "vendor/playback-speed/audio-engine.js#AudioEngine.latencyS",
     "vendor/playback-speed/audio-engine.js#AudioEngine.prunePcm",
     "vendor/playback-speed/audio-engine.js#AudioEngine.pumpDecoder",
     "vendor/playback-speed/audio-engine.js#AudioEngine.softCorrect",
@@ -26352,8 +26807,8 @@
    "params": "",
    "exported": false,
    "lines": [
-    511,
-    511
+    633,
+    633
    ],
    "description": ""
   },
@@ -26364,10 +26819,10 @@
    "params": "beforeT",
    "exported": false,
    "lines": [
-    520,
-    533
+    651,
+    664
    ],
-   "description": "",
+   "description": "Drops decoded audio well behind the playhead. It can always be decoded again from the compressed archive (a seek bumps the decode generation), and keeping it would grow by ~350 KB per second of stereo 44.1 kHz audio.",
    "calledBy": [
     "vendor/playback-speed/audio-engine.js#AudioEngine.tick"
    ]
@@ -26379,10 +26834,10 @@
    "params": "drift",
    "exported": false,
    "lines": [
-    535,
-    552
+    671,
+    699
    ],
-   "description": "",
+   "description": "Small drift correction that never stops queued audio. Audio ahead of the video: leave a gap of drift/S seconds before the next buffer. Audio behind: drop that much stretched output (a few ms of sound).",
    "calledBy": [
     "vendor/playback-speed/audio-engine.js#AudioEngine.tick"
    ]
@@ -26394,8 +26849,8 @@
    "params": "startT, duration",
    "exported": false,
    "lines": [
-    554,
-    592
+    701,
+    739
    ],
    "description": "",
    "calledBy": [
@@ -26403,598 +26858,390 @@
    ]
   },
   {
-   "id": "vendor/playback-speed/containers.js#parseBoxes",
-   "name": "parseBoxes",
-   "kind": "function",
-   "params": "u8, start, end",
-   "exported": true,
-   "lines": [
-    4,
-    60
-   ],
-   "description": "",
-   "calledBy": [
-    "vendor/playback-speed/containers.js#audioConfigFromInit",
-    "vendor/playback-speed/containers.js#classifyMp4",
-    "vendor/playback-speed/containers.js#demuxFragments",
-    "vendor/playback-speed/containers.js#dfs",
-    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer.appendBuffer"
-   ]
-  },
-  {
-   "id": "vendor/playback-speed/containers.js#classifyMp4",
-   "name": "classifyMp4",
-   "kind": "function",
-   "params": "u8",
-   "exported": true,
-   "lines": [
-    62,
-    69
-   ],
-   "description": "",
-   "calls": [
-    "vendor/playback-speed/containers.js#parseBoxes"
-   ],
-   "calledBy": [
-    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer.appendBuffer",
-    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.sb.appendBuffer"
-   ]
-  },
-  {
-   "id": "vendor/playback-speed/containers.js#dfs",
-   "name": "dfs",
-   "kind": "function",
-   "params": "u8, start, end, target",
-   "exported": false,
-   "lines": [
-    71,
-    87
-   ],
-   "description": "",
-   "calls": [
-    "vendor/playback-speed/containers.js#parseBoxes"
-   ],
-   "calledBy": [
-    "vendor/playback-speed/containers.js#audioConfigFromInit",
-    "vendor/playback-speed/containers.js#findMdhdTimescale",
-    "vendor/playback-speed/containers.js#parseInitInfo"
-   ]
-  },
-  {
-   "id": "vendor/playback-speed/containers.js#findMdhdTimescale",
-   "name": "findMdhdTimescale",
-   "kind": "function",
-   "params": "u8",
-   "exported": true,
-   "lines": [
-    89,
-    102
-   ],
-   "description": "",
-   "calls": [
-    "vendor/playback-speed/containers.js#dfs"
-   ],
-   "calledBy": [
-    "vendor/playback-speed/containers.js#parseInitInfo",
-    "vendor/playback-speed/containers.js#rewriteInitTimescale"
-   ]
-  },
-  {
-   "id": "vendor/playback-speed/containers.js#rewriteInitTimescale",
-   "name": "rewriteInitTimescale",
-   "kind": "function",
-   "params": "u8, speed",
-   "exported": true,
-   "lines": [
-    104,
-    118
-   ],
-   "description": "",
-   "calls": [
-    "vendor/playback-speed/containers.js#findMdhdTimescale"
-   ],
-   "calledBy": [
-    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.sb.appendBuffer"
-   ]
-  },
-  {
-   "id": "vendor/playback-speed/containers.js#readDescr",
-   "name": "readDescr",
-   "kind": "function",
-   "params": "view, start, end",
-   "exported": false,
-   "lines": [
-    120,
-    132
-   ],
-   "description": "",
-   "calledBy": [
-    "vendor/playback-speed/containers.js#audioConfigFromInit"
-   ]
-  },
-  {
-   "id": "vendor/playback-speed/containers.js#opusHeadFromDOps",
-   "name": "opusHeadFromDOps",
-   "kind": "function",
-   "params": "d",
-   "exported": false,
-   "lines": [
-    134,
-    148
-   ],
-   "description": "",
-   "calledBy": [
-    "vendor/playback-speed/containers.js#audioConfigFromInit"
-   ]
-  },
-  {
-   "id": "vendor/playback-speed/containers.js#parseInitInfo",
-   "name": "parseInitInfo",
-   "kind": "function",
-   "params": "u8",
-   "exported": true,
-   "lines": [
-    150,
-    165
-   ],
-   "description": "",
-   "calls": [
-    "vendor/playback-speed/containers.js#dfs",
-    "vendor/playback-speed/containers.js#findMdhdTimescale"
-   ],
-   "calledBy": [
-    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer.appendBuffer"
-   ]
-  },
-  {
-   "id": "vendor/playback-speed/containers.js#audioConfigFromInit",
-   "name": "audioConfigFromInit",
-   "kind": "function",
-   "params": "u8",
-   "exported": true,
-   "lines": [
-    167,
-    240
-   ],
-   "description": "",
-   "calls": [
-    "vendor/playback-speed/containers.js#dfs",
-    "vendor/playback-speed/containers.js#opusHeadFromDOps",
-    "vendor/playback-speed/containers.js#parseBoxes",
-    "vendor/playback-speed/containers.js#readDescr"
-   ],
-   "calledBy": [
-    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer.appendBuffer"
-   ]
-  },
-  {
-   "id": "vendor/playback-speed/containers.js#demuxFragments",
-   "name": "demuxFragments",
-   "kind": "function",
-   "params": "u8, { timescale, trex }",
-   "exported": true,
-   "lines": [
-    242,
-    432
-   ],
-   "description": "",
-   "calls": [
-    "vendor/playback-speed/containers.js#parseBoxes"
-   ],
-   "calledBy": [
-    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer.appendBuffer"
-   ]
-  },
-  {
-   "id": "vendor/playback-speed/containers.js#readVint",
-   "name": "readVint",
-   "kind": "function",
-   "params": "u8, start",
-   "exported": true,
-   "lines": [
-    434,
-    465
-   ],
-   "description": "",
-   "calledBy": [
-    "vendor/playback-speed/containers.js#demuxClusters",
-    "vendor/playback-speed/containers.js#parseElements",
-    "vendor/playback-speed/containers.js#rewriteTimecodeScale"
-   ]
-  },
-  {
-   "id": "vendor/playback-speed/containers.js#parseElements",
-   "name": "parseElements",
-   "kind": "function",
-   "params": "u8, start, end",
-   "exported": true,
-   "lines": [
-    467,
-    516
-   ],
-   "description": "",
-   "calls": [
-    "vendor/playback-speed/containers.js#readVint"
-   ],
-   "calledBy": [
-    "vendor/playback-speed/containers.js#audioConfigFromWebmInit",
-    "vendor/playback-speed/containers.js#demuxClusters",
-    "vendor/playback-speed/containers.js#findTimecodeScale",
-    "vendor/playback-speed/containers.js#levelOne",
-    "vendor/playback-speed/containers.js#rewriteTimecodeScale",
-    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer.appendBuffer"
-   ]
-  },
-  {
-   "id": "vendor/playback-speed/containers.js#levelOne",
-   "name": "levelOne",
-   "kind": "function",
-   "params": "u8",
-   "exported": false,
-   "lines": [
-    521,
-    526
-   ],
-   "description": "",
-   "calls": [
-    "vendor/playback-speed/containers.js#parseElements"
-   ],
-   "calledBy": [
-    "vendor/playback-speed/containers.js#classifyWebm",
-    "vendor/playback-speed/containers.js#demuxClusters"
-   ]
-  },
-  {
-   "id": "vendor/playback-speed/containers.js#classifyWebm",
-   "name": "classifyWebm",
-   "kind": "function",
-   "params": "u8",
-   "exported": true,
-   "lines": [
-    528,
-    537
-   ],
-   "description": "",
-   "calls": [
-    "vendor/playback-speed/containers.js#levelOne"
-   ],
-   "calledBy": [
-    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer.appendBuffer",
-    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.sb.appendBuffer"
-   ]
-  },
-  {
-   "id": "vendor/playback-speed/containers.js#findTimecodeScale",
-   "name": "findTimecodeScale",
-   "kind": "function",
-   "params": "u8",
-   "exported": true,
-   "lines": [
-    539,
-    560
-   ],
-   "description": "",
-   "calls": [
-    "vendor/playback-speed/containers.js#parseElements"
-   ],
-   "calledBy": [
-    "vendor/playback-speed/containers.js#rewriteTimecodeScale",
-    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer.appendBuffer"
-   ]
-  },
-  {
-   "id": "vendor/playback-speed/containers.js#encodeVint",
-   "name": "encodeVint",
-   "kind": "function",
-   "params": "val",
-   "exported": false,
-   "lines": [
-    562,
-    582
-   ],
-   "description": "",
-   "calledBy": [
-    "vendor/playback-speed/containers.js#rewriteTimecodeScale"
-   ]
-  },
-  {
-   "id": "vendor/playback-speed/containers.js#rewriteTimecodeScale",
-   "name": "rewriteTimecodeScale",
-   "kind": "function",
-   "params": "u8, speed",
-   "exported": true,
-   "lines": [
-    584,
-    672
-   ],
-   "description": "",
-   "calls": [
-    "vendor/playback-speed/containers.js#encodeVint",
-    "vendor/playback-speed/containers.js#findTimecodeScale",
-    "vendor/playback-speed/containers.js#parseElements",
-    "vendor/playback-speed/containers.js#readVint"
-   ],
-   "calledBy": [
-    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.sb.appendBuffer"
-   ]
-  },
-  {
-   "id": "vendor/playback-speed/containers.js#audioConfigFromWebmInit",
-   "name": "audioConfigFromWebmInit",
-   "kind": "function",
-   "params": "u8",
-   "exported": true,
-   "lines": [
-    674,
-    733
-   ],
-   "description": "",
-   "calls": [
-    "vendor/playback-speed/containers.js#parseElements"
-   ],
-   "calledBy": [
-    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer.appendBuffer"
-   ]
-  },
-  {
-   "id": "vendor/playback-speed/containers.js#demuxClusters",
-   "name": "demuxClusters",
-   "kind": "function",
-   "params": "u8, { timecodeScale, trackNumber }",
-   "exported": true,
-   "lines": [
-    735,
-    844
-   ],
-   "description": "",
-   "calls": [
-    "vendor/playback-speed/containers.js#levelOne",
-    "vendor/playback-speed/containers.js#parseElements",
-    "vendor/playback-speed/containers.js#readVint"
-   ],
-   "calledBy": [
-    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer.appendBuffer"
-   ]
-  },
-  {
-   "id": "vendor/playback-speed/mse-hook.js#isSupportedSpeed",
-   "name": "isSupportedSpeed",
-   "kind": "function",
-   "params": "speed",
-   "exported": true,
-   "lines": [
-    18,
-    20
-   ],
-   "description": "",
-   "calledBy": [
-    "features/playback-speed/controller.js#createSpeedController.setSpeed",
-    "features/playback-speed/native-menu.js#wrapRate.wrapped",
-    "vendor/playback-speed/mse-hook.js#SpeedTimeMap.set speed"
-   ]
-  },
-  {
-   "id": "vendor/playback-speed/mse-hook.js#SpeedTimeMap.constructor",
-   "name": "SpeedTimeMap.constructor",
-   "kind": "method",
-   "params": "speed",
-   "exported": false,
-   "lines": [
-    23,
-    26
-   ],
-   "description": "",
-   "calledBy": [
-    "vendor/playback-speed/mse-hook.js#installMseHook.win.MediaSource.prototype.addSourceBuffer"
-   ]
-  },
-  {
-   "id": "vendor/playback-speed/mse-hook.js#SpeedTimeMap.get speed",
-   "name": "SpeedTimeMap.get speed",
-   "kind": "getter",
-   "params": "",
-   "exported": false,
-   "lines": [
-    28,
-    30
-   ],
-   "description": ""
-  },
-  {
-   "id": "vendor/playback-speed/mse-hook.js#SpeedTimeMap.set speed",
-   "name": "SpeedTimeMap.set speed",
-   "kind": "setter",
-   "params": "value",
-   "exported": false,
-   "lines": [
-    32,
-    37
-   ],
-   "description": "",
-   "calls": [
-    "vendor/playback-speed/mse-hook.js#isSupportedSpeed"
-   ]
-  },
-  {
-   "id": "vendor/playback-speed/mse-hook.js#SpeedTimeMap.toElement",
-   "name": "SpeedTimeMap.toElement",
-   "kind": "method",
-   "params": "t",
-   "exported": false,
-   "lines": [
-    39,
-    41
-   ],
-   "description": "",
-   "calledBy": [
-    "vendor/playback-speed/mse-hook.js#SpeedTimeMap.mapRanges"
-   ]
-  },
-  {
-   "id": "vendor/playback-speed/mse-hook.js#SpeedTimeMap.toContent",
-   "name": "SpeedTimeMap.toContent",
-   "kind": "method",
-   "params": "t",
-   "exported": false,
-   "lines": [
-    43,
-    45
-   ],
-   "description": "",
-   "calledBy": [
-    "vendor/playback-speed/mse-hook.js#SpeedTimeMap.mapRanges"
-   ]
-  },
-  {
-   "id": "vendor/playback-speed/mse-hook.js#SpeedTimeMap.mapRanges",
-   "name": "SpeedTimeMap.mapRanges",
-   "kind": "method",
-   "params": "ranges, direction",
-   "exported": false,
-   "lines": [
-    47,
-    65
-   ],
-   "description": "",
-   "calls": [
-    "vendor/playback-speed/mse-hook.js#SpeedTimeMap.toContent",
-    "vendor/playback-speed/mse-hook.js#SpeedTimeMap.toElement"
-   ]
-  },
-  {
-   "id": "vendor/playback-speed/mse-hook.js#SpeedTimeMap.mapRanges.start",
-   "name": "SpeedTimeMap.mapRanges.start",
-   "kind": "property",
-   "params": "i",
-   "exported": false,
-   "lines": [
-    54,
-    58
-   ],
-   "description": ""
-  },
-  {
-   "id": "vendor/playback-speed/mse-hook.js#SpeedTimeMap.mapRanges.end",
-   "name": "SpeedTimeMap.mapRanges.end",
-   "kind": "property",
-   "params": "i",
-   "exported": false,
-   "lines": [
-    59,
-    63
-   ],
-   "description": ""
-  },
-  {
-   "id": "vendor/playback-speed/mse-hook.js#attachElementShim",
+   "id": "vendor/playback-speed/element-shim.js#attachElementShim",
    "name": "attachElementShim",
    "kind": "function",
-   "params": "el, timeMap, { onRateRequest }",
+   "params": "el, timeMap, { onRateRequest, live = false, beforeSeek = null, targetSpeed = null }",
    "exported": true,
    "lines": [
-    68,
-    160
+    1,
+    101
    ],
    "description": "",
    "calls": [
-    "vendor/playback-speed/mse-hook.js#attachElementShim.defineProp",
-    "vendor/playback-speed/mse-hook.js#attachElementShim.detach",
-    "vendor/playback-speed/mse-hook.js#attachElementShim.mapRanges"
+    "vendor/playback-speed/element-shim.js#attachElementShim.defineProp",
+    "vendor/playback-speed/element-shim.js#attachElementShim.detach",
+    "vendor/playback-speed/element-shim.js#attachElementShim.mapRanges"
    ],
    "calledBy": [
     "vendor/playback-speed/mse-hook.js#installMseHook.attach"
    ]
   },
   {
-   "id": "vendor/playback-speed/mse-hook.js#attachElementShim.defineProp",
+   "id": "vendor/playback-speed/element-shim.js#attachElementShim.defineProp",
    "name": "attachElementShim.defineProp",
    "kind": "arrow",
    "params": "prop, get, set",
    "exported": false,
    "lines": [
-    73,
-    99
+    12,
+    38
    ],
    "description": "",
    "calledBy": [
-    "vendor/playback-speed/mse-hook.js#attachElementShim"
+    "vendor/playback-speed/element-shim.js#attachElementShim"
    ]
   },
   {
-   "id": "vendor/playback-speed/mse-hook.js#attachElementShim.defineProp.newDesc.set",
+   "id": "vendor/playback-speed/element-shim.js#attachElementShim.defineProp.newDesc.set",
    "name": "attachElementShim.defineProp.newDesc.set",
    "kind": "assigned",
    "params": "val",
    "exported": false,
    "lines": [
-    93,
-    95
+    32,
+    34
    ],
    "description": ""
   },
   {
-   "id": "vendor/playback-speed/mse-hook.js#attachElementShim.mapRanges",
+   "id": "vendor/playback-speed/element-shim.js#attachElementShim.mapRanges",
    "name": "attachElementShim.mapRanges",
    "kind": "arrow",
    "params": "ranges",
    "exported": false,
    "lines": [
-    101,
-    105
+    40,
+    44
    ],
    "description": "",
    "calledBy": [
-    "vendor/playback-speed/mse-hook.js#attachElementShim"
+    "vendor/playback-speed/element-shim.js#attachElementShim"
    ]
   },
   {
-   "id": "vendor/playback-speed/mse-hook.js#attachElementShim.mapRanges.start",
+   "id": "vendor/playback-speed/element-shim.js#attachElementShim.mapRanges.start",
    "name": "attachElementShim.mapRanges.start",
    "kind": "property",
    "params": "i",
    "exported": false,
    "lines": [
-    103,
-    103
+    42,
+    42
    ],
    "description": ""
   },
   {
-   "id": "vendor/playback-speed/mse-hook.js#attachElementShim.mapRanges.end",
+   "id": "vendor/playback-speed/element-shim.js#attachElementShim.mapRanges.end",
    "name": "attachElementShim.mapRanges.end",
    "kind": "property",
    "params": "i",
    "exported": false,
    "lines": [
-    104,
-    104
+    43,
+    43
    ],
    "description": ""
   },
   {
-   "id": "vendor/playback-speed/mse-hook.js#attachElementShim.detach",
+   "id": "vendor/playback-speed/element-shim.js#attachElementShim.detach",
    "name": "attachElementShim.detach",
    "kind": "function",
    "params": "",
    "exported": false,
    "lines": [
-    150,
-    157
+    91,
+    98
    ],
    "description": "",
    "calledBy": [
-    "vendor/playback-speed/mse-hook.js#attachElementShim"
+    "vendor/playback-speed/element-shim.js#attachElementShim"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/isobmff.js#parseBoxes",
+   "name": "parseBoxes",
+   "kind": "function",
+   "params": "u8, start, end",
+   "exported": true,
+   "lines": [
+    8,
+    64
+   ],
+   "description": "Parses MP4 boxes from a Uint8Array. @param {Uint8Array} u8 @param {number} start @param {number} end @returns {Array<{type: string, start: number, headerSize: number, size: number, end: number, truncated: boolean}>}",
+   "calledBy": [
+    "vendor/playback-speed/isobmff.js#audioConfigFromInit",
+    "vendor/playback-speed/isobmff.js#classifyMp4",
+    "vendor/playback-speed/isobmff.js#demuxFragments",
+    "vendor/playback-speed/isobmff.js#dfs",
+    "vendor/playback-speed/mse-hook.js#fragmentStartMediaTime",
+    "vendor/playback-speed/mse-hook.js#initPart",
+    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer._appendAudio"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/isobmff.js#classifyMp4",
+   "name": "classifyMp4",
+   "kind": "function",
+   "params": "u8",
+   "exported": true,
+   "lines": [
+    71,
+    78
+   ],
+   "description": "Classifies an MP4 file. @param {Uint8Array} u8 @returns {'init' | 'media' | 'init+media' | 'unknown'}",
+   "calls": [
+    "vendor/playback-speed/isobmff.js#parseBoxes"
+   ],
+   "calledBy": [
+    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer._appendAudio",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.processAppend",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.sb.appendBuffer"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/isobmff.js#dfs",
+   "name": "dfs",
+   "kind": "function",
+   "params": "u8, start, end, target",
+   "exported": false,
+   "lines": [
+    80,
+    96
+   ],
+   "description": "",
+   "calls": [
+    "vendor/playback-speed/isobmff.js#parseBoxes"
+   ],
+   "calledBy": [
+    "vendor/playback-speed/isobmff.js#audioConfigFromInit",
+    "vendor/playback-speed/isobmff.js#findMdhdTimescale",
+    "vendor/playback-speed/isobmff.js#parseInitInfo"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/isobmff.js#findMdhdTimescale",
+   "name": "findMdhdTimescale",
+   "kind": "function",
+   "params": "u8",
+   "exported": true,
+   "lines": [
+    103,
+    116
+   ],
+   "description": "Finds mdhd and its timescale. @param {Uint8Array} u8 @returns {{offset: number, version: number, timescale: number} | null}",
+   "calls": [
+    "vendor/playback-speed/isobmff.js#dfs"
+   ],
+   "calledBy": [
+    "vendor/playback-speed/isobmff.js#parseInitInfo",
+    "vendor/playback-speed/isobmff.js#rewriteInitTimescale",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.processAppend"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/isobmff.js#rewriteInitTimescale",
+   "name": "rewriteInitTimescale",
+   "kind": "function",
+   "params": "u8, speed",
+   "exported": true,
+   "lines": [
+    123,
+    137
+   ],
+   "description": "Rewrites the timescale in the init segment. @param {Uint8Array} u8 @param {number} speed",
+   "calls": [
+    "vendor/playback-speed/isobmff.js#findMdhdTimescale"
+   ],
+   "calledBy": [
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.rewriteInit"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/isobmff.js#readDescr",
+   "name": "readDescr",
+   "kind": "function",
+   "params": "view, start, end",
+   "exported": false,
+   "lines": [
+    139,
+    151
+   ],
+   "description": "",
+   "calledBy": [
+    "vendor/playback-speed/isobmff.js#audioConfigFromInit"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/isobmff.js#opusHeadFromDOps",
+   "name": "opusHeadFromDOps",
+   "kind": "function",
+   "params": "d",
+   "exported": false,
+   "lines": [
+    161,
+    175
+   ],
+   "description": "Converts an ISO-BMFF `dOps` payload to the `OpusHead` WebCodecs expects. The two carry the same fields but `dOps` is big-endian with Version 0, while OpusHead (RFC 7845 §5.1) is little-endian with version 1: a plain copy with the magic prepended would give the decoder a wrong pre-skip and sample rate. @param {Uint8Array} d @returns {Uint8Array}",
+   "calledBy": [
+    "vendor/playback-speed/isobmff.js#audioConfigFromInit"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/isobmff.js#parseInitInfo",
+   "name": "parseInitInfo",
+   "kind": "function",
+   "params": "u8",
+   "exported": true,
+   "lines": [
+    184,
+    199
+   ],
+   "description": "Reads what the fragment demuxer needs from an init segment: the track timescale and the `trex` defaults (YouTube relies on tfhd defaults, but a fragment without them falls back to trex). @param {Uint8Array} u8 @returns {{timescale: number, trex: {defaultDuration: number, defaultSize: number, defaultFlags: number} | undefined} | null}",
+   "calls": [
+    "vendor/playback-speed/isobmff.js#dfs",
+    "vendor/playback-speed/isobmff.js#findMdhdTimescale"
+   ],
+   "calledBy": [
+    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer._appendAudio"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/isobmff.js#audioConfigFromInit",
+   "name": "audioConfigFromInit",
+   "kind": "function",
+   "params": "u8",
+   "exported": true,
+   "lines": [
+    205,
+    278
+   ],
+   "description": "Extracts audio config from init segment. @param {Uint8Array} u8",
+   "calls": [
+    "vendor/playback-speed/isobmff.js#dfs",
+    "vendor/playback-speed/isobmff.js#opusHeadFromDOps",
+    "vendor/playback-speed/isobmff.js#parseBoxes",
+    "vendor/playback-speed/isobmff.js#readDescr"
+   ],
+   "calledBy": [
+    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer._appendAudio"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/isobmff.js#demuxFragments",
+   "name": "demuxFragments",
+   "kind": "function",
+   "params": "u8, { timescale, trex }",
+   "exported": true,
+   "lines": [
+    285,
+    458
+   ],
+   "description": "Demuxes media fragments. @param {Uint8Array} u8 @param {{timescale: number, trex?: any}} options",
+   "calls": [
+    "vendor/playback-speed/isobmff.js#parseBoxes"
+   ],
+   "calledBy": [
+    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer._appendAudio"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/mse-hook.js#u8View",
+   "name": "u8View",
+   "kind": "function",
+   "params": "data",
+   "exported": false,
+   "lines": [
+    37,
+    42
+   ],
+   "description": "",
+   "calledBy": [
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.processAppend",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.sb.appendBuffer"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/mse-hook.js#initPart",
+   "name": "initPart",
+   "kind": "function",
+   "params": "u8, isMp4",
+   "exported": false,
+   "lines": [
+    45,
+    56
+   ],
+   "description": "The init part of an init(+media) append: the bytes before the first fragment.",
+   "calls": [
+    "vendor/playback-speed/isobmff.js#parseBoxes",
+    "vendor/playback-speed/webm.js#parseElements"
+   ],
+   "calledBy": [
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.processAppend"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/mse-hook.js#fragmentStartMediaTime",
+   "name": "fragmentStartMediaTime",
+   "kind": "function",
+   "params": "u8, isMp4, origScale",
+   "exported": false,
+   "lines": [
+    62,
+    103
+   ],
+   "description": "Media time (seconds, before timestampOffset) of the first fragment that starts in this append, or null when the append continues an earlier fragment.",
+   "calls": [
+    "vendor/playback-speed/isobmff.js#parseBoxes",
+    "vendor/playback-speed/webm.js#parseElements"
+   ],
+   "calledBy": [
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.processAppend"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/mse-hook.js#readVintAt",
+   "name": "readVintAt",
+   "kind": "function",
+   "params": "u8, p, keepMarker",
+   "exported": false,
+   "lines": [
+    105,
+    122
+   ],
+   "description": "",
+   "calledBy": [
+    "vendor/playback-speed/mse-hook.js#fragmentBytesRemaining"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/mse-hook.js#fragmentBytesRemaining",
+   "name": "fragmentBytesRemaining",
+   "kind": "function",
+   "params": "u8, isMp4",
+   "exported": false,
+   "lines": [
+    129,
+    179
+   ],
+   "description": "Bytes of the fragment that starts in this append still to come after it: > 0 while YouTube is in the middle of a fragment (it appends one in several chunks), Infinity when the size is not known yet.",
+   "calls": [
+    "vendor/playback-speed/mse-hook.js#readVintAt",
+    "vendor/playback-speed/webm.js#parseElements"
+   ],
+   "calledBy": [
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.processAppend"
    ]
   },
   {
    "id": "vendor/playback-speed/mse-hook.js#installMseHook",
    "name": "installMseHook",
    "kind": "function",
-   "params": "win, { getSpeed, createAudioSink, onRateRequest, onError, onNativeAudio }",
+   "params": "win, { getSpeed, createAudioSink, onRateRequest, onError, onNativeAudio, // Live sessions play every speed, 1x included, through the speed pipeline, // so the speed can change without reloading the video. useLive = () => false }",
    "exported": true,
    "lines": [
-    162,
-    776
+    181,
+    1251
    ],
    "description": "",
    "calls": [
@@ -27011,12 +27258,12 @@
    "params": "el, session",
    "exported": false,
    "lines": [
-    185,
-    191
+    213,
+    225
    ],
    "description": "Attaching twice would stack two shims (x S^2): reuse a live one for the same session, replace one that belongs to another session.",
    "calls": [
-    "vendor/playback-speed/mse-hook.js#attachElementShim"
+    "vendor/playback-speed/element-shim.js#attachElementShim"
    ],
    "calledBy": [
     "vendor/playback-speed/mse-hook.js#installMseHook",
@@ -27030,8 +27277,8 @@
    "params": "obj",
    "exported": false,
    "lines": [
-    193,
-    199
+    228,
+    237
    ],
    "description": ""
   },
@@ -27042,10 +27289,128 @@
    "params": "url",
    "exported": false,
    "lines": [
-    202,
-    205
+    239,
+    242
    ],
-   "description": "Don't keep every MediaSource (and its audio engine) alive for the session."
+   "description": ""
+  },
+  {
+   "id": "vendor/playback-speed/mse-hook.js#installMseHook.createSession",
+   "name": "installMseHook.createSession",
+   "kind": "function",
+   "params": "ms, speed, live",
+   "exported": false,
+   "lines": [
+    262,
+    340
+   ],
+   "description": "",
+   "calls": [
+    "vendor/playback-speed/timemap.js#SpeedTimeMap.constructor"
+   ],
+   "calledBy": [
+    "vendor/playback-speed/mse-hook.js#installMseHook.win.MediaSource.prototype.addSourceBuffer"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/mse-hook.js#installMseHook.createSession.session.targetSpeed",
+   "name": "installMseHook.createSession.session.targetSpeed",
+   "kind": "property",
+   "params": "",
+   "exported": false,
+   "lines": [
+    274,
+    276
+   ],
+   "description": "",
+   "calledBy": [
+    "vendor/playback-speed/mse-hook.js#installMseHook.createSession.session.beforeSeek"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/mse-hook.js#installMseHook.createSession.session.now",
+   "name": "installMseHook.createSession.session.now",
+   "kind": "property",
+   "params": "",
+   "exported": false,
+   "lines": [
+    278,
+    280
+   ],
+   "description": "Content time the video element is at (through the shim).",
+   "calledBy": [
+    "vendor/playback-speed/mse-hook.js#installMseHook.createSession.session.requestSpeed"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/mse-hook.js#installMseHook.createSession.session.requestSpeed",
+   "name": "installMseHook.createSession.session.requestSpeed",
+   "kind": "property",
+   "params": "speed",
+   "exported": false,
+   "lines": [
+    286,
+    298
+   ],
+   "description": "Live speed change: the next fragment YouTube appends (at most LIVE_AHEAD_CAP_S plus one fragment ahead) and all after it play at `speed`. Nothing buffered is removed.",
+   "calls": [
+    "vendor/playback-speed/mse-hook.js#installMseHook.createSession.session.genLimit",
+    "vendor/playback-speed/mse-hook.js#installMseHook.createSession.session.now"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/mse-hook.js#installMseHook.createSession.session.genLimit",
+   "name": "installMseHook.createSession.session.genLimit",
+   "kind": "property",
+   "params": "",
+   "exported": false,
+   "lines": [
+    300,
+    303
+   ],
+   "description": "See AudioEngine genLimit.",
+   "calledBy": [
+    "vendor/playback-speed/mse-hook.js#installMseHook.createSession.session.requestSpeed"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/mse-hook.js#installMseHook.createSession.session.beforeSeek",
+   "name": "installMseHook.createSession.session.beforeSeek",
+   "kind": "property",
+   "params": "c",
+   "exported": false,
+   "lines": [
+    308,
+    317
+   ],
+   "description": "A seek into media of another speed than the current one: rebuild from a little before the target so it plays at the speed the user chose.",
+   "calls": [
+    "vendor/playback-speed/mse-hook.js#installMseHook.createSession.session.targetSpeed"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/mse-hook.js#installMseHook.createSession.session.onFragmentStart",
+   "name": "installMseHook.createSession.session.onFragmentStart",
+   "kind": "property",
+   "params": "c",
+   "exported": false,
+   "lines": [
+    319,
+    328
+   ],
+   "description": "Called by the video controller for each fragment that starts."
+  },
+  {
+   "id": "vendor/playback-speed/mse-hook.js#installMseHook.createSession.session.updateDuration",
+   "name": "installMseHook.createSession.session.updateDuration",
+   "kind": "property",
+   "params": "",
+   "exported": false,
+   "lines": [
+    329,
+    337
+   ],
+   "description": ""
   },
   {
    "id": "vendor/playback-speed/mse-hook.js#installMseHook.win.MediaSource.prototype.addSourceBuffer",
@@ -27054,14 +27419,14 @@
    "params": "mime",
    "exported": false,
    "lines": [
-    224,
-    270
+    342,
+    392
    ],
    "description": "",
    "calls": [
-    "vendor/playback-speed/mse-hook.js#SpeedTimeMap.constructor",
     "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer.constructor",
     "vendor/playback-speed/mse-hook.js#installMseHook.attach",
+    "vendor/playback-speed/mse-hook.js#installMseHook.createSession",
     "vendor/playback-speed/mse-hook.js#installMseHook.patchMediaSource",
     "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer"
    ]
@@ -27073,8 +27438,8 @@
    "params": "ms, session",
    "exported": false,
    "lines": [
-    272,
-    325
+    394,
+    468
    ],
    "description": "",
    "calledBy": [
@@ -27088,8 +27453,8 @@
    "params": "idx",
    "exported": false,
    "lines": [
-    308,
-    313
+    451,
+    456
    ],
    "description": ""
   },
@@ -27100,30 +27465,249 @@
    "params": "u8",
    "exported": false,
    "lines": [
-    327,
-    341
+    470,
+    484
    ],
    "description": "",
    "calledBy": [
-    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.sb.appendBuffer"
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.processAppend"
    ]
+  },
+  {
+   "id": "vendor/playback-speed/mse-hook.js#installMseHook.findDesc",
+   "name": "installMseHook.findDesc",
+   "kind": "function",
+   "params": "obj, prop",
+   "exported": false,
+   "lines": [
+    491,
+    506
+   ],
+   "description": "Accessor for a property as the object had it before the patch: a getter on the prototype (browsers) or a plain data property (test fakes), whose value then lives in a box once our own accessor replaces it.",
+   "calledBy": [
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/mse-hook.js#installMseHook.findDesc.get",
+   "name": "installMseHook.findDesc.get",
+   "kind": "property",
+   "params": "",
+   "exported": false,
+   "lines": [
+    500,
+    500
+   ],
+   "description": ""
   },
   {
    "id": "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer",
    "name": "installMseHook.patchVideoSourceBuffer",
    "kind": "function",
-   "params": "sb, mime, speed, onError",
+   "params": "sb, mime, session, onError",
    "exported": false,
    "lines": [
-    343,
-    439
+    520,
+    970
    ],
-   "description": "",
+   "description": "Patches the real video SourceBuffer so that the media lands on the element timeline of session.timeMap: - each init segment is rewritten for the speed of the fragments that follow it (timescale x S for MP4, TimecodeScale / S for WebM); - at every fragment start the real timestampOffset places the fragment in its segment of the map: element = e0 + (content - c0) / s; - when a fragment needs another speed than the active init, the init is appended again, rewritten, before it (an internal append). Internal operations run through a queue; their events are hidden from YouTube and `updating` stays true until the queue is empty.",
    "calls": [
-    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.defineAccessor"
+    "vendor/playback-speed/mse-hook.js#installMseHook.findDesc",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.isUpdating",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.runQueue"
    ],
    "calledBy": [
     "vendor/playback-speed/mse-hook.js#installMseHook.win.MediaSource.prototype.addSourceBuffer"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.isUpdating",
+   "name": "installMseHook.patchVideoSourceBuffer.isUpdating",
+   "kind": "arrow",
+   "params": "",
+   "exported": false,
+   "lines": [
+    532,
+    532
+   ],
+   "description": "",
+   "calledBy": [
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.runQueue",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.sb.abort"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.note",
+   "name": "installMseHook.patchVideoSourceBuffer.note",
+   "kind": "function",
+   "params": "a",
+   "exported": false,
+   "lines": [
+    557,
+    560
+   ],
+   "description": "",
+   "calledBy": [
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.enqueueCut",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.placeFragment",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.processAppend"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.aheadS",
+   "name": "installMseHook.patchVideoSourceBuffer.aheadS",
+   "kind": "function",
+   "params": "",
+   "exported": false,
+   "lines": [
+    571,
+    580
+   ],
+   "description": "Seconds of video buffered ahead of the playhead (element time), in the range that holds it; 0 when the playhead is not buffered.",
+   "calledBy": [
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.pumpHeld",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.sb.appendBuffer"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.pumpHeld",
+   "name": "installMseHook.patchVideoSourceBuffer.pumpHeld",
+   "kind": "function",
+   "params": "",
+   "exported": false,
+   "lines": [
+    583,
+    593
+   ],
+   "description": "Releases YouTube's held appends once the playhead needs them.",
+   "calls": [
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.aheadS",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.processAppend"
+   ],
+   "browser": [
+    "setTimeout"
+   ],
+   "calledBy": [
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.sb.appendBuffer"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.rewriteInit",
+   "name": "installMseHook.patchVideoSourceBuffer.rewriteInit",
+   "kind": "function",
+   "params": "u8, scale",
+   "exported": false,
+   "lines": [
+    613,
+    618
+   ],
+   "description": "",
+   "calls": [
+    "vendor/playback-speed/isobmff.js#rewriteInitTimescale",
+    "vendor/playback-speed/webm.js#rewriteTimecodeScale"
+   ],
+   "calledBy": [
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.processAppend"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.setReal",
+   "name": "installMseHook.patchVideoSourceBuffer.setReal",
+   "kind": "function",
+   "params": "desc, value",
+   "exported": false,
+   "lines": [
+    620,
+    627
+   ],
+   "description": "",
+   "calledBy": [
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.placeFragment"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.placeFragment",
+   "name": "installMseHook.patchVideoSourceBuffer.placeFragment",
+   "kind": "function",
+   "params": "c",
+   "exported": false,
+   "lines": [
+    630,
+    644
+   ],
+   "description": "Positions the next fragment (content start c) on the element timeline.",
+   "calls": [
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.note",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.setReal"
+   ],
+   "calledBy": [
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.processAppend",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.processAppend.run"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.recordFragment",
+   "name": "installMseHook.patchVideoSourceBuffer.recordFragment",
+   "kind": "function",
+   "params": "c",
+   "exported": false,
+   "lines": [
+    646,
+    653
+   ],
+   "description": "",
+   "calledBy": [
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.processAppend"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.enqueue",
+   "name": "installMseHook.patchVideoSourceBuffer.enqueue",
+   "kind": "function",
+   "params": "op",
+   "exported": false,
+   "lines": [
+    655,
+    658
+   ],
+   "description": "",
+   "calls": [
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.runQueue"
+   ],
+   "calledBy": [
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.enqueueCut",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.processAppend",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.sb.remove",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.syncDuration"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.runQueue",
+   "name": "installMseHook.patchVideoSourceBuffer.runQueue",
+   "kind": "function",
+   "params": "",
+   "exported": false,
+   "lines": [
+    660,
+    703
+   ],
+   "description": "",
+   "calls": [
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.isUpdating"
+   ],
+   "events": {
+    "emit": [
+     "error",
+     "updateend"
+    ],
+    "listen": [
+     "updateend"
+    ]
+   },
+   "calledBy": [
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.enqueue"
    ]
   },
   {
@@ -27133,16 +27717,68 @@
    "params": "data",
    "exported": false,
    "lines": [
-    350,
-    389
+    705,
+    724
    ],
    "description": "",
    "calls": [
-    "vendor/playback-speed/containers.js#classifyMp4",
-    "vendor/playback-speed/containers.js#classifyWebm",
-    "vendor/playback-speed/containers.js#rewriteInitTimescale",
-    "vendor/playback-speed/containers.js#rewriteTimecodeScale",
-    "vendor/playback-speed/mse-hook.js#installMseHook.looksLikeInitStart"
+    "vendor/playback-speed/isobmff.js#classifyMp4",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.aheadS",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.processAppend",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.pumpHeld",
+    "vendor/playback-speed/mse-hook.js#u8View",
+    "vendor/playback-speed/webm.js#classifyWebm"
+   ],
+   "browser": [
+    "setTimeout"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.processAppend",
+   "name": "installMseHook.patchVideoSourceBuffer.processAppend",
+   "kind": "function",
+   "params": "data, released",
+   "exported": false,
+   "lines": [
+    726,
+    836
+   ],
+   "description": "",
+   "calls": [
+    "vendor/playback-speed/isobmff.js#classifyMp4",
+    "vendor/playback-speed/isobmff.js#findMdhdTimescale",
+    "vendor/playback-speed/mse-hook.js#fragmentBytesRemaining",
+    "vendor/playback-speed/mse-hook.js#fragmentStartMediaTime",
+    "vendor/playback-speed/mse-hook.js#initPart",
+    "vendor/playback-speed/mse-hook.js#installMseHook.looksLikeInitStart",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.enqueue",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.enqueueCut",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.note",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.placeFragment",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.recordFragment",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.rewriteInit",
+    "vendor/playback-speed/mse-hook.js#u8View",
+    "vendor/playback-speed/webm.js#classifyWebm",
+    "vendor/playback-speed/webm.js#findTimecodeScale"
+   ],
+   "calledBy": [
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.pumpHeld",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.sb.appendBuffer"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.processAppend.run",
+   "name": "installMseHook.patchVideoSourceBuffer.processAppend.run",
+   "kind": "arrow",
+   "params": "",
+   "exported": false,
+   "lines": [
+    780,
+    783
+   ],
+   "description": "",
+   "calls": [
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.placeFragment"
    ]
   },
   {
@@ -27152,47 +27788,132 @@
    "params": "start, end",
    "exported": false,
    "lines": [
-    391,
-    393
-   ],
-   "description": ""
-  },
-  {
-   "id": "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.defineAccessor",
-   "name": "installMseHook.patchVideoSourceBuffer.defineAccessor",
-   "kind": "arrow",
-   "params": "prop, scale",
-   "exported": false,
-   "lines": [
-    395,
-    412
+    838,
+    844
    ],
    "description": "",
-   "calledBy": [
-    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer"
+   "calls": [
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.enqueue"
    ]
   },
   {
-   "id": "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.start",
-   "name": "installMseHook.patchVideoSourceBuffer.start",
-   "kind": "property",
-   "params": "i",
+   "id": "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.sb.abort",
+   "name": "installMseHook.patchVideoSourceBuffer.sb.abort",
+   "kind": "assigned",
+   "params": "",
    "exported": false,
    "lines": [
-    433,
-    433
+    846,
+    866
+   ],
+   "description": "",
+   "calls": [
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.enqueueCut",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.isUpdating"
+   ],
+   "events": {
+    "emit": [
+     "abort",
+     "updateend"
+    ]
+   }
+  },
+  {
+   "id": "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.syncDuration",
+   "name": "installMseHook.patchVideoSourceBuffer.syncDuration",
+   "kind": "property",
+   "params": "",
+   "exported": false,
+   "lines": [
+    914,
+    922
+   ],
+   "description": "Re-maps the MediaSource duration once the SourceBuffer is idle.",
+   "calls": [
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.enqueue"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.bufferedEndContent",
+   "name": "installMseHook.patchVideoSourceBuffer.bufferedEndContent",
+   "kind": "property",
+   "params": "",
+   "exported": false,
+   "lines": [
+    924,
+    934
+   ],
+   "description": "Content time where the buffered range holding the playhead ends."
+  },
+  {
+   "id": "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.rebuildFrom",
+   "name": "installMseHook.patchVideoSourceBuffer.rebuildFrom",
+   "kind": "property",
+   "params": "c",
+   "exported": false,
+   "lines": [
+    936,
+    944
+   ],
+   "description": "Removes what is buffered from content time c on (internal op).",
+   "calls": [
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.enqueueCut"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.enqueueCut",
+   "name": "installMseHook.patchVideoSourceBuffer.enqueueCut",
+   "kind": "function",
+   "params": "c",
+   "exported": false,
+   "lines": [
+    947,
+    969
+   ],
+   "description": "",
+   "calls": [
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.enqueue",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.note"
+   ],
+   "calledBy": [
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.processAppend",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.rebuildFrom",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.sb.abort"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/mse-hook.js#installMseHook.debug",
+   "name": "installMseHook.debug",
+   "kind": "function",
+   "params": "",
+   "exported": false,
+   "lines": [
+    972,
+    974
    ],
    "description": ""
   },
   {
-   "id": "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.end",
-   "name": "installMseHook.patchVideoSourceBuffer.end",
-   "kind": "property",
-   "params": "i",
+   "id": "vendor/playback-speed/mse-hook.js#installMseHook.switchStatus",
+   "name": "installMseHook.switchStatus",
+   "kind": "function",
+   "params": "",
    "exported": false,
    "lines": [
-    434,
-    434
+    982,
+    1003
+   ],
+   "description": "Where the last live speed change stands, for the on-screen countdown: 'pending' (the fragment that starts it is not appended yet: it begins at the end of the buffer), 'scheduled' (appended, starts at a known element time) or 'done'. etaS is in wall-clock seconds (the element plays at 1x)."
+  },
+  {
+   "id": "vendor/playback-speed/mse-hook.js#installMseHook.switchSpeed",
+   "name": "installMseHook.switchSpeed",
+   "kind": "function",
+   "params": "speed",
+   "exported": false,
+   "lines": [
+    1005,
+    1009
    ],
    "description": ""
   },
@@ -27203,8 +27924,8 @@
    "params": "",
    "exported": false,
    "lines": [
-    441,
-    448
+    1011,
+    1018
    ],
    "description": ""
   },
@@ -27215,8 +27936,8 @@
    "params": "win, mime, speed, sink, onError",
    "exported": false,
    "lines": [
-    457,
-    476
+    1023,
+    1042
    ],
    "description": "",
    "calledBy": [
@@ -27230,8 +27951,8 @@
    "params": "",
    "exported": false,
    "lines": [
-    478,
-    480
+    1044,
+    1046
    ],
    "description": ""
   },
@@ -27242,8 +27963,8 @@
    "params": "val",
    "exported": false,
    "lines": [
-    481,
-    483
+    1047,
+    1049
    ],
    "description": ""
   },
@@ -27254,8 +27975,8 @@
    "params": "",
    "exported": false,
    "lines": [
-    485,
-    502
+    1051,
+    1068
    ],
    "description": ""
   },
@@ -27266,8 +27987,8 @@
    "params": "i",
    "exported": false,
    "lines": [
-    491,
-    495
+    1057,
+    1061
    ],
    "description": ""
   },
@@ -27278,8 +27999,8 @@
    "params": "i",
    "exported": false,
    "lines": [
-    496,
-    500
+    1062,
+    1066
    ],
    "description": ""
   },
@@ -27290,12 +28011,12 @@
    "params": "start, end",
    "exported": false,
    "lines": [
-    504,
-    521
+    1070,
+    1087
    ],
    "description": "",
    "calledBy": [
-    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer.appendBuffer"
+    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer._appendAudio"
    ]
   },
   {
@@ -27305,23 +28026,12 @@
    "params": "data",
    "exported": false,
    "lines": [
-    523,
-    696
+    1089,
+    1116
    ],
    "description": "",
    "calls": [
-    "vendor/playback-speed/containers.js#audioConfigFromInit",
-    "vendor/playback-speed/containers.js#audioConfigFromWebmInit",
-    "vendor/playback-speed/containers.js#classifyMp4",
-    "vendor/playback-speed/containers.js#classifyWebm",
-    "vendor/playback-speed/containers.js#demuxClusters",
-    "vendor/playback-speed/containers.js#demuxFragments",
-    "vendor/playback-speed/containers.js#findTimecodeScale",
-    "vendor/playback-speed/containers.js#parseBoxes",
-    "vendor/playback-speed/containers.js#parseElements",
-    "vendor/playback-speed/containers.js#parseInitInfo",
-    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer._addRange",
-    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer._evictBehind",
+    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer._appendAudio",
     "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer._finishLater"
    ],
    "events": {
@@ -27331,16 +28041,29 @@
    }
   },
   {
-   "id": "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer._evictBehind",
-   "name": "installMseHook.FakeAudioSourceBuffer._evictBehind",
+   "id": "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer._appendAudio",
+   "name": "installMseHook.FakeAudioSourceBuffer._appendAudio",
    "kind": "method",
-   "params": "",
+   "params": "data",
    "exported": false,
    "lines": [
-    698,
-    708
+    1118,
+    1183
    ],
    "description": "",
+   "calls": [
+    "vendor/playback-speed/isobmff.js#audioConfigFromInit",
+    "vendor/playback-speed/isobmff.js#classifyMp4",
+    "vendor/playback-speed/isobmff.js#demuxFragments",
+    "vendor/playback-speed/isobmff.js#parseBoxes",
+    "vendor/playback-speed/isobmff.js#parseInitInfo",
+    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer._addRange",
+    "vendor/playback-speed/webm.js#audioConfigFromWebmInit",
+    "vendor/playback-speed/webm.js#classifyWebm",
+    "vendor/playback-speed/webm.js#demuxClusters",
+    "vendor/playback-speed/webm.js#findTimecodeScale",
+    "vendor/playback-speed/webm.js#parseElements"
+   ],
    "calledBy": [
     "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer.appendBuffer"
    ]
@@ -27352,8 +28075,8 @@
    "params": "",
    "exported": false,
    "lines": [
-    710,
-    722
+    1185,
+    1197
    ],
    "description": "",
    "events": {
@@ -27374,8 +28097,8 @@
    "params": "start, end",
    "exported": false,
    "lines": [
-    724,
-    750
+    1199,
+    1225
    ],
    "description": "",
    "calls": [
@@ -27394,8 +28117,8 @@
    "params": "",
    "exported": false,
    "lines": [
-    752,
-    764
+    1227,
+    1239
    ],
    "description": "",
    "events": {
@@ -27412,20 +28135,417 @@
    "params": "type",
    "exported": false,
    "lines": [
-    766,
-    773
+    1241,
+    1248
    ],
    "description": ""
+  },
+  {
+   "id": "vendor/playback-speed/timemap.js#isSupportedSpeed",
+   "name": "isSupportedSpeed",
+   "kind": "function",
+   "params": "speed",
+   "exported": true,
+   "lines": [
+    12,
+    14
+   ],
+   "description": "Checks if a speed is supported. @param {number} speed @returns {boolean}",
+   "calledBy": [
+    "features/playback-speed/controller.js#createSpeedController.setSpeed",
+    "features/playback-speed/native-menu.js#wrapRate.wrapped",
+    "vendor/playback-speed/timemap.js#checkSpeed"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/timemap.js#checkSpeed",
+   "name": "checkSpeed",
+   "kind": "function",
+   "params": "value",
+   "exported": false,
+   "lines": [
+    16,
+    20
+   ],
+   "description": "",
+   "calls": [
+    "vendor/playback-speed/timemap.js#isSupportedSpeed"
+   ],
+   "calledBy": [
+    "vendor/playback-speed/timemap.js#SpeedTimeMap.addSegment",
+    "vendor/playback-speed/timemap.js#SpeedTimeMap.constructor",
+    "vendor/playback-speed/timemap.js#SpeedTimeMap.set speed"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/timemap.js#SpeedTimeMap.constructor",
+   "name": "SpeedTimeMap.constructor",
+   "kind": "method",
+   "params": "speed",
+   "exported": false,
+   "lines": [
+    34,
+    38
+   ],
+   "description": "@param {number} speed",
+   "calls": [
+    "vendor/playback-speed/timemap.js#checkSpeed"
+   ],
+   "calledBy": [
+    "vendor/playback-speed/mse-hook.js#installMseHook.createSession"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/timemap.js#SpeedTimeMap.get speed",
+   "name": "SpeedTimeMap.get speed",
+   "kind": "getter",
+   "params": "",
+   "exported": false,
+   "lines": [
+    44,
+    46
+   ],
+   "description": "The speed of the last segment: the one new media is heading to. @returns {number}"
+  },
+  {
+   "id": "vendor/playback-speed/timemap.js#SpeedTimeMap.set speed",
+   "name": "SpeedTimeMap.set speed",
+   "kind": "setter",
+   "params": "value",
+   "exported": false,
+   "lines": [
+    52,
+    55
+   ],
+   "description": "Sets one speed for the whole timeline. Throws if unsupported. @param {number} value",
+   "calls": [
+    "vendor/playback-speed/timemap.js#checkSpeed"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/timemap.js#SpeedTimeMap.segmentAtContent",
+   "name": "SpeedTimeMap.segmentAtContent",
+   "kind": "method",
+   "params": "c",
+   "exported": false,
+   "lines": [
+    57,
+    63
+   ],
+   "description": "",
+   "calledBy": [
+    "vendor/playback-speed/timemap.js#SpeedTimeMap.speedAtContent",
+    "vendor/playback-speed/timemap.js#SpeedTimeMap.toElement"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/timemap.js#SpeedTimeMap.segmentAtElement",
+   "name": "SpeedTimeMap.segmentAtElement",
+   "kind": "method",
+   "params": "e",
+   "exported": false,
+   "lines": [
+    65,
+    71
+   ],
+   "description": "",
+   "calledBy": [
+    "vendor/playback-speed/timemap.js#SpeedTimeMap.toContent"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/timemap.js#SpeedTimeMap.speedAtContent",
+   "name": "SpeedTimeMap.speedAtContent",
+   "kind": "method",
+   "params": "c",
+   "exported": false,
+   "lines": [
+    77,
+    79
+   ],
+   "description": "The speed media at content time c plays at. @param {number} c",
+   "calls": [
+    "vendor/playback-speed/timemap.js#SpeedTimeMap.segmentAtContent"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/timemap.js#SpeedTimeMap.addSegment",
+   "name": "SpeedTimeMap.addSegment",
+   "kind": "method",
+   "params": "c0, s",
+   "exported": false,
+   "lines": [
+    87,
+    97
+   ],
+   "description": "From content time c0 on, play at speed s. Later segments are dropped. @param {number} c0 @param {number} s @returns {{c0: number, e0: number, s: number}}",
+   "calls": [
+    "vendor/playback-speed/timemap.js#SpeedTimeMap.toElement",
+    "vendor/playback-speed/timemap.js#checkSpeed"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/timemap.js#SpeedTimeMap.toElement",
+   "name": "SpeedTimeMap.toElement",
+   "kind": "method",
+   "params": "t",
+   "exported": false,
+   "lines": [
+    104,
+    108
+   ],
+   "description": "Converts content time to element time. @param {number} t @returns {number}",
+   "calls": [
+    "vendor/playback-speed/timemap.js#SpeedTimeMap.segmentAtContent"
+   ],
+   "calledBy": [
+    "vendor/playback-speed/timemap.js#SpeedTimeMap.addSegment",
+    "vendor/playback-speed/timemap.js#SpeedTimeMap.mapRanges"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/timemap.js#SpeedTimeMap.toContent",
+   "name": "SpeedTimeMap.toContent",
+   "kind": "method",
+   "params": "t",
+   "exported": false,
+   "lines": [
+    115,
+    119
+   ],
+   "description": "Converts element time to content time. @param {number} t @returns {number}",
+   "calls": [
+    "vendor/playback-speed/timemap.js#SpeedTimeMap.segmentAtElement"
+   ],
+   "calledBy": [
+    "vendor/playback-speed/timemap.js#SpeedTimeMap.mapRanges"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/timemap.js#SpeedTimeMap.mapRanges",
+   "name": "SpeedTimeMap.mapRanges",
+   "kind": "method",
+   "params": "ranges, direction",
+   "exported": false,
+   "lines": [
+    127,
+    145
+   ],
+   "description": "Maps a TimeRanges-like object to a new one using the specified direction. @param {{length: number, start: (i: number) => number, end: (i: number) => number}} ranges @param {'toContent'|'toElement'} direction @returns {{length: number, start: (i: number) => number, end: (i: number) => number}}",
+   "calls": [
+    "vendor/playback-speed/timemap.js#SpeedTimeMap.toContent",
+    "vendor/playback-speed/timemap.js#SpeedTimeMap.toElement"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/timemap.js#SpeedTimeMap.mapRanges.start",
+   "name": "SpeedTimeMap.mapRanges.start",
+   "kind": "property",
+   "params": "i",
+   "exported": false,
+   "lines": [
+    134,
+    138
+   ],
+   "description": ""
+  },
+  {
+   "id": "vendor/playback-speed/timemap.js#SpeedTimeMap.mapRanges.end",
+   "name": "SpeedTimeMap.mapRanges.end",
+   "kind": "property",
+   "params": "i",
+   "exported": false,
+   "lines": [
+    139,
+    143
+   ],
+   "description": ""
+  },
+  {
+   "id": "vendor/playback-speed/webm.js#readVint",
+   "name": "readVint",
+   "kind": "function",
+   "params": "u8, start",
+   "exported": true,
+   "lines": [
+    1,
+    32
+   ],
+   "description": "",
+   "calledBy": [
+    "vendor/playback-speed/webm.js#demuxClusters",
+    "vendor/playback-speed/webm.js#parseElements",
+    "vendor/playback-speed/webm.js#rewriteTimecodeScale"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/webm.js#parseElements",
+   "name": "parseElements",
+   "kind": "function",
+   "params": "u8, start, end",
+   "exported": true,
+   "lines": [
+    34,
+    83
+   ],
+   "description": "",
+   "calls": [
+    "vendor/playback-speed/webm.js#readVint"
+   ],
+   "calledBy": [
+    "vendor/playback-speed/mse-hook.js#fragmentBytesRemaining",
+    "vendor/playback-speed/mse-hook.js#fragmentStartMediaTime",
+    "vendor/playback-speed/mse-hook.js#initPart",
+    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer._appendAudio",
+    "vendor/playback-speed/webm.js#audioConfigFromWebmInit",
+    "vendor/playback-speed/webm.js#demuxClusters",
+    "vendor/playback-speed/webm.js#findTimecodeScale",
+    "vendor/playback-speed/webm.js#levelOne",
+    "vendor/playback-speed/webm.js#rewriteTimecodeScale"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/webm.js#levelOne",
+   "name": "levelOne",
+   "kind": "function",
+   "params": "u8",
+   "exported": false,
+   "lines": [
+    93,
+    98
+   ],
+   "description": "Segment children, whether the buffer holds a whole file (EBML + Segment) or, as MSE media segments do, bare level-1 elements such as Clusters. @param {Uint8Array} u8",
+   "calls": [
+    "vendor/playback-speed/webm.js#parseElements"
+   ],
+   "calledBy": [
+    "vendor/playback-speed/webm.js#classifyWebm",
+    "vendor/playback-speed/webm.js#demuxClusters"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/webm.js#classifyWebm",
+   "name": "classifyWebm",
+   "kind": "function",
+   "params": "u8",
+   "exported": true,
+   "lines": [
+    100,
+    109
+   ],
+   "description": "",
+   "calls": [
+    "vendor/playback-speed/webm.js#levelOne"
+   ],
+   "calledBy": [
+    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer._appendAudio",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.processAppend",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.sb.appendBuffer"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/webm.js#findTimecodeScale",
+   "name": "findTimecodeScale",
+   "kind": "function",
+   "params": "u8",
+   "exported": true,
+   "lines": [
+    111,
+    132
+   ],
+   "description": "",
+   "calls": [
+    "vendor/playback-speed/webm.js#parseElements"
+   ],
+   "calledBy": [
+    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer._appendAudio",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.processAppend",
+    "vendor/playback-speed/webm.js#rewriteTimecodeScale"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/webm.js#encodeVint",
+   "name": "encodeVint",
+   "kind": "function",
+   "params": "val",
+   "exported": false,
+   "lines": [
+    134,
+    154
+   ],
+   "description": "",
+   "calledBy": [
+    "vendor/playback-speed/webm.js#rewriteTimecodeScale"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/webm.js#rewriteTimecodeScale",
+   "name": "rewriteTimecodeScale",
+   "kind": "function",
+   "params": "u8, speed",
+   "exported": true,
+   "lines": [
+    156,
+    244
+   ],
+   "description": "",
+   "calls": [
+    "vendor/playback-speed/webm.js#encodeVint",
+    "vendor/playback-speed/webm.js#findTimecodeScale",
+    "vendor/playback-speed/webm.js#parseElements",
+    "vendor/playback-speed/webm.js#readVint"
+   ],
+   "calledBy": [
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.rewriteInit"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/webm.js#audioConfigFromWebmInit",
+   "name": "audioConfigFromWebmInit",
+   "kind": "function",
+   "params": "u8",
+   "exported": true,
+   "lines": [
+    246,
+    305
+   ],
+   "description": "",
+   "calls": [
+    "vendor/playback-speed/webm.js#parseElements"
+   ],
+   "calledBy": [
+    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer._appendAudio"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/webm.js#demuxClusters",
+   "name": "demuxClusters",
+   "kind": "function",
+   "params": "u8, { timecodeScale, trackNumber }",
+   "exported": true,
+   "lines": [
+    307,
+    416
+   ],
+   "description": "",
+   "calls": [
+    "vendor/playback-speed/webm.js#levelOne",
+    "vendor/playback-speed/webm.js#parseElements",
+    "vendor/playback-speed/webm.js#readVint"
+   ],
+   "calledBy": [
+    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer._appendAudio"
+   ]
   },
   {
    "id": "vendor/playback-speed/wsola.js#WsolaStretcher.constructor",
    "name": "WsolaStretcher.constructor",
    "kind": "method",
-   "params": "{ sampleRate, channels, frameMs = 46, searchMs = 12, searchStep = 1, corrStep = 1 }",
+   "params": "{ sampleRate, channels, frameMs = 46, searchMs = 12, searchStep = 1, corrStep = 1, // Choose splices by normalized cross-correlation on the channel mix. The // plain dot product on the left channel favoured the loudest candidate over // the best-aligned one: rough, \"choppy\" splices at 1.5x-2x on speech. normalized = true, collectStats = false, // Speed 1 copies the input exactly. Off, WSOLA also runs at 1, so the speed // can move around 1 (A/V tempo nudges, 1x <-> 2x) without starting over. bypass = true }",
    "exported": false,
    "lines": [
-    2,
-    48
+    10,
+    67
    ],
    "description": "",
    "calledBy": [
@@ -27439,8 +28559,8 @@
    "params": "s",
    "exported": false,
    "lines": [
-    50,
-    52
+    69,
+    71
    ],
    "description": ""
   },
@@ -27451,8 +28571,8 @@
    "params": "required",
    "exported": false,
    "lines": [
-    54,
-    63
+    73,
+    82
    ],
    "description": "",
    "calledBy": [
@@ -27466,8 +28586,8 @@
    "params": "required",
    "exported": false,
    "lines": [
-    65,
-    74
+    84,
+    93
    ],
    "description": "",
    "calledBy": [
@@ -27482,8 +28602,8 @@
    "params": "channelArrays",
    "exported": false,
    "lines": [
-    76,
-    99
+    95,
+    118
    ],
    "description": "",
    "calls": [
@@ -27502,15 +28622,31 @@
    "params": "",
    "exported": false,
    "lines": [
-    101,
-    187
+    120,
+    226
    ],
    "description": "",
    "calls": [
-    "vendor/playback-speed/wsola.js#WsolaStretcher._ensureOutCapacity"
+    "vendor/playback-speed/wsola.js#WsolaStretcher._ensureOutCapacity",
+    "vendor/playback-speed/wsola.js#WsolaStretcher._splice"
    ],
    "calledBy": [
     "vendor/playback-speed/wsola.js#WsolaStretcher.push"
+   ]
+  },
+  {
+   "id": "vendor/playback-speed/wsola.js#WsolaStretcher._splice",
+   "name": "WsolaStretcher._splice",
+   "kind": "method",
+   "params": "target, offset",
+   "exported": false,
+   "lines": [
+    229,
+    246
+   ],
+   "description": "Normalized correlation of a chosen splice (diagnostics only).",
+   "calledBy": [
+    "vendor/playback-speed/wsola.js#WsolaStretcher._process"
    ]
   },
   {
@@ -27520,8 +28656,8 @@
    "params": "",
    "exported": false,
    "lines": [
-    189,
-    196
+    248,
+    255
    ],
    "description": "",
    "calledBy": [
@@ -27535,8 +28671,8 @@
    "params": "n",
    "exported": false,
    "lines": [
-    198,
-    231
+    257,
+    290
    ],
    "description": "",
    "calls": [
@@ -27550,8 +28686,8 @@
    "params": "",
    "exported": false,
    "lines": [
-    233,
-    242
+    292,
+    301
    ],
    "description": "",
    "calls": [
@@ -27565,8 +28701,8 @@
    "params": "",
    "exported": false,
    "lines": [
-    244,
-    251
+    303,
+    310
    ],
    "description": ""
   }
@@ -27719,6 +28855,29 @@
    ],
    "read": [
     "features/playback-speed/index.js#isOn"
+   ],
+   "other": [
+    "ui/panel/pages.js#buildUITweaksPage"
+   ]
+  },
+  "instantSpeedChange": {
+   "label": "Instant speed change (no reload)",
+   "default": true,
+   "read": [
+    "features/playback-speed/controller.js#createSpeedController.useLive"
+   ],
+   "other": [
+    "ui/panel/pages.js#buildUITweaksPage"
+   ]
+  },
+  "speedAudioOffsetMs": {
+   "label": "Audio sync at any speed",
+   "default": -230,
+   "listen": [
+    "features/playback-speed/index.js#(top level)"
+   ],
+   "read": [
+    "features/playback-speed/controller.js#createSpeedController.audioOffsetMs"
    ],
    "other": [
     "ui/panel/pages.js#buildUITweaksPage"
@@ -28097,7 +29256,7 @@
     "features/video-quality/index.js#(top level)"
    ],
    "read": [
-    "features/playback-speed/controller.js#createSpeedController.applyReload",
+    "features/playback-speed/controller.js#createSpeedController.applyQualityFor",
     "features/video-quality/index.js#initVideoQuality"
    ]
   },
@@ -28208,7 +29367,8 @@
   },
   "abort": {
    "emit": [
-    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer.abort"
+    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer.abort",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.sb.abort"
    ]
   },
   "beforeunload": {
@@ -28225,6 +29385,11 @@
   "cursorStateChange": {
    "listen": [
     "ui/panel/keyboard.js#createPanelKeyboard.attach"
+   ]
+  },
+  "error": {
+   "emit": [
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.runQueue"
    ]
   },
   "focus": {
@@ -28345,11 +29510,14 @@
   },
   "updateend": {
    "listen": [
-    "hooks/buffer-limit.js#patchAppend.proto.appendBuffer"
+    "hooks/buffer-limit.js#patchAppend.proto.appendBuffer",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.runQueue"
    ],
    "emit": [
     "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer._finishLater",
-    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer.abort"
+    "vendor/playback-speed/mse-hook.js#installMseHook.FakeAudioSourceBuffer.abort",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.runQueue",
+    "vendor/playback-speed/mse-hook.js#installMseHook.patchVideoSourceBuffer.sb.abort"
    ]
   },
   "updatestart": {
@@ -28367,11 +29535,6 @@
   "volumechange": {
    "listen": [
     "features/playback-speed/controller.js#createAudioSinks.create"
-   ]
-  },
-  "waiting": {
-   "listen": [
-    "vendor/playback-speed/audio-engine.js#AudioEngine.attachVideo"
    ]
   },
   "webOSRelaunch": {
@@ -28703,6 +29866,7 @@
    "value": "yt-button-container, ytlr-button",
    "note": "",
    "usedBy": [
+    "ui/shortcuts/panels.js#likeVideo",
     "ui/shortcuts/panels.js#toggleComments"
    ]
   },
@@ -28718,6 +29882,13 @@
    "note": "",
    "usedBy": [
     "ui/shortcuts/panels.js#saveToPlaylist"
+   ]
+  },
+  "LIKE_BUTTONS": {
+   "value": "[\n    'ytlr-like-button-renderer yt-icon-button:first-of-type yt-button-container',\n    'ytlr-like-button-renderer yt-button-container',\n    'ytlr-redux-connect-ytlr-like-button-renderer ytlr-like-button-renderer ytlr-button',\n    'ytlr-redux-connect-ytlr-like-button-renderer ytlr-button',\n    'ytlr-like-button-renderer ytlr-button'\n  ]",
+   "note": "The thumbs-up under the video: the first button of the like/dislike pair.",
+   "usedBy": [
+    "ui/shortcuts/panels.js#likeVideo"
    ]
   },
   "DESCRIPTION_LABEL": {

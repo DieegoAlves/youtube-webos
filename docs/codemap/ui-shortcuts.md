@@ -10,11 +10,11 @@ Modules: [ui/shortcuts/actions.js](#mod-actions-js), [ui/shortcuts/bindings.js](
 
 > What each shortcut does. A `global` action runs anywhere, with nothing passed; the others run on a watch or Shorts page with a &lt;video>, which `run` receives. `burst` marks the seeks, which batch rapid presses instead of being debounced.
 
-81 lines · imports [ui/toast/index.js](ui-toast.md#mod-index-js), [core/selectors.js](core.md#mod-selectors-js), [core/page-state.js](core.md#mod-page-state-js), [ui/panel/panel.js](ui-panel.md#mod-panel-js), [ui/shortcuts/seek.js](#mod-seek-js), [ui/shortcuts/playback.js](#mod-playback-js), [ui/shortcuts/panels.js](#mod-panels-js), [ui/shortcuts/page.js](#mod-page-js), [ui/shortcuts/oled.js](#mod-oled-js), [features/sponsorblock/bootstrap.js](features-sponsorblock.md#mod-bootstrap-js), [features/playback-speed/index.js](features-playback-speed.md#mod-index-js) · imported by [ui/shortcuts/router.js](#mod-router-js)
+87 lines · imports [ui/toast/index.js](ui-toast.md#mod-index-js), [core/selectors.js](core.md#mod-selectors-js), [core/page-state.js](core.md#mod-page-state-js), [ui/panel/panel.js](ui-panel.md#mod-panel-js), [ui/shortcuts/seek.js](#mod-seek-js), [ui/shortcuts/playback.js](#mod-playback-js), [ui/shortcuts/panels.js](#mod-panels-js), [ui/shortcuts/page.js](#mod-page-js), [ui/shortcuts/oled.js](#mod-oled-js), [features/sponsorblock/bootstrap.js](features-sponsorblock.md#mod-bootstrap-js), [features/playback-speed/index.js](features-playback-speed.md#mod-index-js) · imported by [ui/shortcuts/router.js](#mod-router-js)
 
 **At load:**
 
-- **Calls:** [ui/shortcuts/seek.js › skipChapter](#fn-seek-js-skipchapter), [ui/shortcuts/seek.js › performBurstSeek](#fn-seek-js-performburstseek), [ui/shortcuts/playback.js › playPause](#fn-playback-js-playpause), [features/playback-speed/index.js › stepSpeed](features-playback-speed.md#fn-index-js-stepspeed)
+- **Calls:** [ui/shortcuts/seek.js › skipChapter](#fn-seek-js-skipchapter), [ui/shortcuts/seek.js › performBurstSeek](#fn-seek-js-performburstseek), [ui/shortcuts/playback.js › playPause](#fn-playback-js-playpause), [features/playback-speed/index.js › stepSpeed](features-playback-speed.md#fn-index-js-stepspeed), [features/playback-speed/index.js › setSpeedTo](features-playback-speed.md#fn-index-js-setspeedto)
 
 <a id="fn-actions-js-withsponsorblock"></a>
 **`withSponsorBlock(fn)`** · function · L18–22
@@ -147,7 +147,7 @@ Whether YouTube's engagement panel (comments, description) is on screen.
 
 Clicks a YouTube button, and calls its component's onSelect() when it has one.
 
-- **Called by:** [ui/shortcuts/panels.js › toggleComments](#fn-panels-js-togglecomments), [ui/shortcuts/panels.js › togglePanelButton](#fn-panels-js-togglepanelbutton), [ui/shortcuts/playback.js › toggleSubtitles](#fn-playback-js-togglesubtitles)
+- **Called by:** [ui/shortcuts/panels.js › likeVideo](#fn-panels-js-likevideo), [ui/shortcuts/panels.js › toggleComments](#fn-panels-js-togglecomments), [ui/shortcuts/panels.js › togglePanelButton](#fn-panels-js-togglepanelbutton), [ui/shortcuts/playback.js › toggleSubtitles](#fn-playback-js-togglesubtitles)
 
 <a id="mod-log-js"></a>
 
@@ -209,14 +209,14 @@ Asks YouTube to soft-reload the current page, with the same innertube command it
 
 > The watch-page side panels: comments (or live chat), description and the save dialog, each toggled like the remote would: Back when it is open, its button when it is not.
 
-114 lines · imports [ui/toast/index.js](ui-toast.md#mod-index-js), [ui/shortcuts/helpers.js](#mod-helpers-js), [features/return-dislike/bootstrap.js](features-return-dislike.md#mod-bootstrap-js), [core/selectors.js](core.md#mod-selectors-js), [ui/shortcuts/log.js](#mod-log-js) · imported by [ui/shortcuts/actions.js](#mod-actions-js)
+133 lines · imports [ui/toast/index.js](ui-toast.md#mod-index-js), [ui/shortcuts/helpers.js](#mod-helpers-js), [features/return-dislike/bootstrap.js](features-return-dislike.md#mod-bootstrap-js), [core/selectors.js](core.md#mod-selectors-js), [ui/shortcuts/log.js](#mod-log-js) · imported by [ui/shortcuts/actions.js](#mod-actions-js)
 
 <a id="fn-panels-js-firstmatch"></a>
 **`firstMatch(selectors)`** · function · L16–22
 
 The first element a candidate selector finds, in the order given (a key press, a few lookups).
 
-- **Called by:** [saveToPlaylist](#fn-panels-js-savetoplaylist), [toggleComments](#fn-panels-js-togglecomments)
+- **Called by:** [likeVideo](#fn-panels-js-likevideo), [saveToPlaylist](#fn-panels-js-savetoplaylist), [toggleComments](#fn-panels-js-togglecomments)
 - **Browser:** `querySelector`
 
 <a id="fn-panels-js-ispressed"></a>
@@ -224,7 +224,7 @@ The first element a candidate selector finds, in the order given (a key press, a
 
 Whether a toggle button shows as on (aria-pressed or aria-selected).
 
-- **Called by:** [togglePanelButton](#fn-panels-js-togglepanelbutton)
+- **Called by:** [likeVideo](#fn-panels-js-likevideo), [togglePanelButton](#fn-panels-js-togglepanelbutton)
 
 <a id="fn-panels-js-togglepanelbutton"></a>
 **`togglePanelButton({ button, name, isOpen = isEngagementPanelVisible, onOpened })`** · function · L35–45
@@ -268,6 +268,14 @@ Opens or closes the Save (Watch Later, playlists) dialog.
 - **Calls:** [firstMatch](#fn-panels-js-firstmatch), [togglePanelButton](#fn-panels-js-togglepanelbutton)
 - **Selectors:** `SAVE_BUTTONS`, `BUTTON_CONTAINER`, `OVERLAY_PANEL`
 - **Browser:** `querySelector`
+
+<a id="fn-panels-js-likevideo"></a>
+**`likeVideo()`** · function, exported · L120–133
+
+Likes the video playing, or takes the like back, as its thumbs-up under the player would; says which, or that there is no button to press.
+
+- **Calls:** [ui/shortcuts/helpers.js › triggerInternal](#fn-helpers-js-triggerinternal), [firstMatch](#fn-panels-js-firstmatch), [isPressed](#fn-panels-js-ispressed), [ui/toast/index.js › showNotification](ui-toast.md#fn-index-js-shownotification)
+- **Selectors:** `LIKE_BUTTONS`, `BUTTON_SHELLS`
 
 <a id="mod-playback-js"></a>
 
